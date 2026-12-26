@@ -73,7 +73,7 @@ pub enum Action {
     Stop = 3,
     Pause = 4,
     Resume = 5,
-    /// The timelapse of the instance's project (Wipper after 1.1.0; earlier ones ignore these).
+    /// The timelapse of the instance's project (Wipper 1.1.2; earlier ones ignore these).
     TimelapseToggle = 6,
     TimelapseOn = 7,
     TimelapseOff = 8,

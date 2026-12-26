@@ -78,7 +78,7 @@ impl Host {
 
     /// Asks the Wipper instance `key` of this process to act as its own button would. The
     /// plugin acts within about 100 ms; a second command waits until it took the first (Busy).
-    /// The timelapse's actions need a Wipper newer than 1.1.0; an older plugin ignores them.
+    /// The timelapse's actions need Wipper 1.1.2 or newer; an older plugin ignores them.
     pub fn send(&self, key: u64, action: Action) -> Result<()> {
         if !self.instances().iter().any(|i| i.key == key) {
             return Err(Error::new(

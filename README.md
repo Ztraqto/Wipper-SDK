@@ -108,7 +108,7 @@ recorder.start_timelapse(&Timelapse { id: "my-song-1".into(), ..Default::default
 ## DAW
 
 `wipper_host_register` のあと、DAW の中の Wipper プラグインは DAW が指定したウィンドウを録画し、`wipper_host_send` で操作できます。
-タイムラプスの操作 (`WIPPER_ACTION_TIMELAPSE_*`) には **1.1.0 より新しい** Wipper が必要です。1.1.0 では無視されます。
+タイムラプスの操作 (`WIPPER_ACTION_TIMELAPSE_*`) には Wipper **1.1.2 以降**が必要です。それより前の Wipper では無視されます。
 
 ## C のプログラムのビルド
 

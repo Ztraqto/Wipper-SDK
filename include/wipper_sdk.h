@@ -319,8 +319,8 @@ int32_t wipper_host_instances(WipperHost* host, WipperInstance* out, uint32_t ma
 #define WIPPER_ACTION_STOP 3
 #define WIPPER_ACTION_PAUSE 4
 #define WIPPER_ACTION_RESUME 5
-/* The timelapse of the instance's project (SDK version 2). The plugin has to be newer than Wipper
-   1.1.0: an older one ignores them. */
+/* The timelapse of the instance's project (SDK version 2). The plugin has to be Wipper 1.1.2
+   or newer: an older one ignores them. */
 #define WIPPER_ACTION_TIMELAPSE_TOGGLE 6
 #define WIPPER_ACTION_TIMELAPSE_ON 7
 #define WIPPER_ACTION_TIMELAPSE_OFF 8

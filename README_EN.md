@@ -111,7 +111,7 @@ recorder.start_timelapse(&Timelapse { id: "my-song-1".into(), ..Default::default
 ## DAWs
 
 After `wipper_host_register`, the Wipper plugins in the DAW record the window the DAW named, and `wipper_host_send`
-operates them. The timelapse actions (`WIPPER_ACTION_TIMELAPSE_*`) need a Wipper **newer than 1.1.0**: 1.1.0 ignores
+operates them. The timelapse actions (`WIPPER_ACTION_TIMELAPSE_*`) need Wipper **1.1.2 or newer**: an older one ignores
 them.
 
 ## Building a C program
