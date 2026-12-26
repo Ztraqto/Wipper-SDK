@@ -38,7 +38,8 @@ impl Default for Defaults {
             past_dirs: Vec::new(),
             encoder: "mf".into(),
             ffmpeg_path: "ffmpeg".into(),
-            ffmpeg_args: "-c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k".into(),
+            ffmpeg_args:
+                "-c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k".into(),
         }
     }
 }
@@ -55,7 +56,8 @@ pub fn load() -> std::io::Result<Defaults> {
 
 /// [`Defaults`] from what the settings file holds.
 pub fn from_json(bytes: &[u8]) -> std::io::Result<Defaults> {
-    let mut d: Defaults = serde_json::from_slice(bytes).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+    let mut d: Defaults = serde_json::from_slice(bytes)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
     // A combination the container cannot hold (a file edited by hand) is put right.
     crate::format::fix(&mut d.video, &mut d.audio);
     Ok(d)
@@ -93,8 +95,13 @@ pub fn second_dir(out_dir2: &str) -> Option<PathBuf> {
 /// Every folder recordings may be in (the main one first, those of before last).
 pub fn out_dirs(out_dir: &str, out_dir2: &str, past_dirs: &[String]) -> Vec<PathBuf> {
     let mut v = vec![main_dir(out_dir)];
-    for dir in second_dir(out_dir2).into_iter().chain(past_dirs.iter().map(PathBuf::from)) {
-        let same = |a: &PathBuf| *a == dir || matches!((a.canonicalize(), dir.canonicalize()), (Ok(a), Ok(b)) if a == b);
+    for dir in second_dir(out_dir2)
+        .into_iter()
+        .chain(past_dirs.iter().map(PathBuf::from))
+    {
+        let same = |a: &PathBuf| {
+            *a == dir || matches!((a.canonicalize(), dir.canonicalize()), (Ok(a), Ok(b)) if a == b)
+        };
         if !v.iter().any(same) {
             v.push(dir);
         }
@@ -104,7 +111,10 @@ pub fn out_dirs(out_dir: &str, out_dir2: &str, past_dirs: &[String]) -> Vec<Path
 
 /// The mouse pointer source, visible.
 pub fn cursor_layer() -> Layer {
-    Layer { target: Target::Cursor, ..Default::default() }
+    Layer {
+        target: Target::Cursor,
+        ..Default::default()
+    }
 }
 
 #[cfg(test)]
@@ -115,7 +125,14 @@ mod tests {
     fn a_damaged_file_is_an_error_and_missing_fields_take_their_defaults() {
         assert!(from_json(b"{").is_err());
         assert_eq!(from_json(b"{}").unwrap(), Defaults::default());
-        let d = from_json(br#"{"video":{"container":"webm","codec":"h264"},"profiles":[{"name":"A"}]}"#).unwrap();
-        assert_eq!((d.video.codec.as_str(), d.audio.codec.as_str()), ("av1", "opus"), "what WebM holds");
+        let d = from_json(
+            br#"{"video":{"container":"webm","codec":"h264"},"profiles":[{"name":"A"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            (d.video.codec.as_str(), d.audio.codec.as_str()),
+            ("av1", "opus"),
+            "what WebM holds"
+        );
     }
 }

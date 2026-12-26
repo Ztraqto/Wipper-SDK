@@ -633,7 +633,9 @@ impl AudioSender {
 impl Drop for AudioSender {
     fn drop(&mut self) {
         self.shared.senders.fetch_sub(1, Ordering::AcqRel);
-        wipper_protocol::catalog::remove(self.shared.key);
+        if let Err(error) = wipper_protocol::catalog::remove(self.shared.key) {
+            eprintln!("Wipper SDK: cannot leave the catalog: {error}");
+        }
     }
 }
 

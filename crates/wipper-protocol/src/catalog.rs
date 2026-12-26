@@ -49,7 +49,11 @@ impl Entry {
 
     pub fn to_text(&self) -> String {
         // A name is one line.
-        let name: String = self.name.chars().map(|c| if c == '\n' || c == '\r' { ' ' } else { c }).collect();
+        let name: String = self
+            .name
+            .chars()
+            .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+            .collect();
         format!(
             "wipper-catalog={FORMAT}\nnamespace={}\nchannel={}\nkey={:016x}\npid={}\nsample_rate={}\nname={}\n",
             self.namespace, self.channel, self.key, self.pid, self.sample_rate, name
@@ -60,7 +64,9 @@ impl Entry {
         let mut e = Entry::default();
         let mut format = None;
         for line in text.lines() {
-            let Some((k, v)) = line.split_once('=') else { continue };
+            let Some((k, v)) = line.split_once('=') else {
+                continue;
+            };
             match k {
                 "wipper-catalog" => format = v.trim().parse::<u32>().ok(),
                 "namespace" => e.namespace = v.to_string(),
@@ -79,7 +85,9 @@ impl Entry {
 /// `%LOCALAPPDATA%\Wipper\catalog` (macOS: in `~/Library/Application Support`), with the
 /// development suffix.
 pub fn dir() -> PathBuf {
-    crate::paths::local().join("Wipper").join(format!("catalog{}", super::suffix()))
+    crate::paths::local()
+        .join("Wipper")
+        .join(format!("catalog{}", super::suffix()))
 }
 
 pub fn path(key: u64) -> PathBuf {
@@ -96,22 +104,32 @@ pub fn write(entry: &Entry, alive: impl Fn(u32) -> bool) -> std::io::Result<()> 
     std::fs::rename(&tmp, &path)?;
     for (file, e) in list_files() {
         if e.pid != entry.pid && !alive(e.pid) {
-            let _ = std::fs::remove_file(file);
+            // This entry is written: one of another process that cannot be removed now is no
+            // failure of it. The next write tries again.
+            let _stays = crate::request::remove_if_present(&file);
         }
     }
     Ok(())
 }
 
-pub fn remove(key: u64) {
-    let _ = std::fs::remove_file(path(key));
+/// Removes an instance's entry; none there is fine.
+pub fn remove(key: u64) -> std::io::Result<()> {
+    crate::request::remove_if_present(&path(key))
 }
 
 fn list_files() -> Vec<(PathBuf, Entry)> {
-    let Ok(dir) = std::fs::read_dir(dir()) else { return Vec::new() };
+    let Ok(dir) = std::fs::read_dir(dir()) else {
+        return Vec::new();
+    };
     dir.flatten()
         .map(|f| f.path())
         .filter(|p| p.extension().is_some_and(|x| x == "txt"))
-        .filter_map(|p| Some((p.clone(), Entry::from_text(&std::fs::read_to_string(&p).ok()?)?)))
+        .filter_map(|p| {
+            Some((
+                p.clone(),
+                Entry::from_text(&std::fs::read_to_string(&p).ok()?)?,
+            ))
+        })
         .collect()
 }
 
@@ -128,10 +146,27 @@ mod tests {
 
     #[test]
     fn entries_round_trip_and_names_stay_on_one_line() {
-        let e = Entry { key: 0x1234_0000_0001, pid: 4660, namespace: "ns".into(), channel: "audio-x".into(), sample_rate: 44_100.0, name: "Mix\nBus = 2".into() };
+        let e = Entry {
+            key: 0x1234_0000_0001,
+            pid: 4660,
+            namespace: "ns".into(),
+            channel: "audio-x".into(),
+            sample_rate: 44_100.0,
+            name: "Mix\nBus = 2".into(),
+        };
         let back = Entry::from_text(&e.to_text()).unwrap();
-        assert_eq!(back, Entry { name: "Mix Bus = 2".into(), ..e });
-        assert_eq!(Entry::from_text("wipper-catalog=2\nchannel=x\n"), None, "another format");
+        assert_eq!(
+            back,
+            Entry {
+                name: "Mix Bus = 2".into(),
+                ..e
+            }
+        );
+        assert_eq!(
+            Entry::from_text("wipper-catalog=2\nchannel=x\n"),
+            None,
+            "another format"
+        );
         assert_eq!(Entry::from_text("name=x\n"), None);
     }
 }

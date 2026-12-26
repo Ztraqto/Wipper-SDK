@@ -14,6 +14,11 @@
 //!
 //! Everything here is plain data and allocation-free where the audio thread uses it
 //! ([`AudioHeader::encode`]). This crate does not depend on Ferritron.
+//!
+//! It holds the agreement as a whole, also what the SDK itself does not use: Wipper's editor and
+//! Engine take the same definitions from here.
+
+#![warn(clippy::undocumented_unsafe_blocks)]
 
 /// The DirectLink / MegaLink namespace (the plugin's id).
 pub const NAMESPACE: &str = "com.ztraqto.wipper";
@@ -67,18 +72,31 @@ pub struct TransportValues {
 impl TransportValues {
     pub fn to_values(&self) -> [f32; 5] {
         let flag = |b: bool| u8::from(b).into();
-        [flag(self.playing), self.bar.min((1 << 24) - 1) as f32, flag(self.sound), (self.pid >> 16) as f32, (self.pid & 0xffff) as f32]
+        [
+            flag(self.playing),
+            self.bar.min((1 << 24) - 1) as f32,
+            flag(self.sound),
+            (self.pid >> 16) as f32,
+            (self.pid & 0xffff) as f32,
+        ]
     }
 
     pub fn from_values(v: &[f32]) -> Option<TransportValues> {
         let more = |i: usize| v.get(i).copied().unwrap_or(0.0).max(0.0);
-        (v.len() >= 2).then(|| TransportValues { playing: v[0] > 0.5, bar: v[1].max(0.0) as u32, sound: more(2) > 0.5, pid: (more(3) as u32) << 16 | (more(4) as u32 & 0xffff) })
+        (v.len() >= 2).then(|| TransportValues {
+            playing: v[0] > 0.5,
+            bar: v[1].max(0.0) as u32,
+            sound: more(2) > 0.5,
+            pid: (more(3) as u32) << 16 | (more(4) as u32 & 0xffff),
+        })
     }
 }
 
 /// The bar (1-based) a block is in, from the host's bar start and time signature.
 pub fn bar_number(bar_start_beats: Option<f64>, time_signature: Option<(u16, u16)>) -> u32 {
-    let (Some(start), Some((num, den))) = (bar_start_beats, time_signature) else { return 0 };
+    let (Some(start), Some((num, den))) = (bar_start_beats, time_signature) else {
+        return 0;
+    };
     if num == 0 || den == 0 || start < 0.0 {
         return 0;
     }
@@ -211,7 +229,14 @@ pub const COMMAND_VALUES: usize = 6;
 impl Command {
     pub fn to_values(&self) -> [f32; COMMAND_VALUES] {
         let k = split_key(self.key);
-        [self.nonce as f32, self.op as u32 as f32, k[0], k[1], k[2], k[3]]
+        [
+            self.nonce as f32,
+            self.op as u32 as f32,
+            k[0],
+            k[1],
+            k[2],
+            k[3],
+        ]
     }
 
     pub fn from_values(v: &[f32]) -> Option<Command> {
@@ -219,7 +244,11 @@ impl Command {
             return None;
         }
         let op = Op::from_value(v[1])?;
-        Some(Command { nonce: v[0] as u32, op, key: join_key(&v[2..6]) })
+        Some(Command {
+            nonce: v[0] as u32,
+            op,
+            key: join_key(&v[2..6]),
+        })
     }
 }
 
@@ -322,10 +351,8 @@ impl Status {
             (self.pid >> 16) as f32,
         ]);
         values[LEGACY_STATUS_VALUES..REPLIES_AT].copy_from_slice(&split_key(self.take));
-        for (v, reply) in values[REPLIES_AT..]
-            .chunks_exact_mut(operation::REPLY_VALUES)
-            .zip(self.replies)
-        {
+        let (fields, _) = values[REPLIES_AT..].as_chunks_mut::<{ operation::REPLY_VALUES }>();
+        for (v, reply) in fields.iter_mut().zip(self.replies) {
             if let Some(reply) = reply {
                 reply.write(v);
             }
@@ -339,10 +366,8 @@ impl Status {
         }
         let mut replies = [None; REPLY_COUNT];
         if let Some(fields) = v.get(REPLIES_AT..) {
-            for (reply, fields) in replies
-                .iter_mut()
-                .zip(fields.chunks_exact(operation::REPLY_VALUES))
-            {
+            let (fields, _) = fields.as_chunks::<{ operation::REPLY_VALUES }>();
+            for (reply, fields) in replies.iter_mut().zip(fields) {
                 *reply = operation::Reply::read(fields);
             }
         }
@@ -372,7 +397,10 @@ fn split_key(key: u64) -> [f32; 4] {
 }
 
 fn join_key(v: &[f32]) -> u64 {
-    v.iter().take(4).enumerate().fold(0, |k, (i, &x)| k | ((x as u64 & 0xffff) << (16 * i)))
+    v.iter()
+        .take(4)
+        .enumerate()
+        .fold(0, |k, (i, &x)| k | ((x as u64 & 0xffff) << (16 * i)))
 }
 
 #[cfg(test)]
@@ -381,7 +409,13 @@ mod tests {
 
     #[test]
     fn header_round_trips() {
-        let h = AudioHeader { channels: 2, frames: 512, sample_rate: 44_100.0, position: 1 << 40, flags: 3 };
+        let h = AudioHeader {
+            channels: 2,
+            frames: 512,
+            sample_rate: 44_100.0,
+            position: 1 << 40,
+            flags: 3,
+        };
         assert_eq!(AudioHeader::decode(&h.encode()), Some(h));
         assert_eq!(h.samples_bytes(), 2 * 512 * 4);
         assert_eq!(AudioHeader::decode(&h.encode()[..HEADER_BYTES - 1]), None);
@@ -390,9 +424,17 @@ mod tests {
     #[test]
     fn command_and_status_round_trip_through_floats() {
         let key = 0xfedc_ba98_7654_3210;
-        let c = Command { nonce: (1 << 24) - 1, op: Op::Stop, key };
+        let c = Command {
+            nonce: (1 << 24) - 1,
+            op: Op::Stop,
+            key,
+        };
         assert_eq!(Command::from_values(&c.to_values()), Some(c));
-        assert_eq!(Command::from_values(&[0.0; COMMAND_VALUES]), None, "nothing published yet");
+        assert_eq!(
+            Command::from_values(&[0.0; COMMAND_VALUES]),
+            None,
+            "nothing published yet"
+        );
         let s = Status {
             state: EngineState::Recording,
             seconds: 12.5,
@@ -416,9 +458,18 @@ mod tests {
     fn bars_and_transport_values() {
         assert_eq!(bar_number(Some(0.0), Some((4, 4))), 1);
         assert_eq!(bar_number(Some(8.0), Some((4, 4))), 3);
-        assert_eq!(bar_number(Some(7.0), Some((7, 8))), 3, "7/8 is 3.5 quarter notes a bar");
+        assert_eq!(
+            bar_number(Some(7.0), Some((7, 8))),
+            3,
+            "7/8 is 3.5 quarter notes a bar"
+        );
         assert_eq!(bar_number(None, Some((4, 4))), 0);
-        let t = TransportValues { playing: true, bar: 1234, sound: true, pid: 0xfedc_ba98 };
+        let t = TransportValues {
+            playing: true,
+            bar: 1234,
+            sound: true,
+            pid: 0xfedc_ba98,
+        };
         assert_eq!(TransportValues::from_values(&t.to_values()), Some(t));
     }
 
@@ -465,10 +516,16 @@ pub mod request {
         /// The DAW's main window (see [`Request::daw_process`]).
         #[default]
         Daw,
-        Window { hwnd: i64 },
-        Monitor { index: u32 },
+        Window {
+            hwnd: i64,
+        },
+        Monitor {
+            index: u32,
+        },
         /// Physical pixels on the screen: left, top, right, bottom.
-        Region { rect: [i32; 4] },
+        Region {
+            rect: [i32; 4],
+        },
         /// Sound only.
         None,
         /// The mouse pointer (0.3.0): drawn over the source under it, where it is on that source
@@ -489,7 +546,12 @@ pub mod request {
     /// part on the output holding most of it, as 0.3.x did (the Engine logs it): refusing it
     /// stopped recordings that worked, such as a region saved before the monitors changed.
     pub fn check_region([x, y, r, b]: [i32; 4], monitors: &[[i32; 4]]) -> Result<(), String> {
-        if x < r && y < b && monitors.iter().any(|&[l, t, right, bottom]| x < right && l < r && y < bottom && t < b) {
+        if x < r
+            && y < b
+            && monitors
+                .iter()
+                .any(|&[l, t, right, bottom]| x < right && l < r && y < bottom && t < b)
+        {
             return Ok(());
         }
         Err("Select a region on a connected monitor.".into())
@@ -500,9 +562,15 @@ pub mod request {
     fn regions_need_a_connected_output() {
         let screens = [[-1080, 0, 0, 1920], [0, 0, 1920, 1080]];
         assert!(check_region([-1080, 0, 0, 1920], &screens).is_ok());
-        assert!(check_region([-5, 0, 5, 100], &screens).is_ok(), "across two outputs");
+        assert!(
+            check_region([-5, 0, 5, 100], &screens).is_ok(),
+            "across two outputs"
+        );
         assert!(check_region([100, 0, 100, 100], &screens).is_err(), "empty");
-        assert!(check_region([1920, 0, 2000, 100], &screens).is_err(), "beside every output");
+        assert!(
+            check_region([1920, 0, 2000, 100], &screens).is_err(),
+            "beside every output"
+        );
     }
 
     /// A source of the picture of a recording profile: what it shows and where on the canvas
@@ -531,10 +599,24 @@ pub mod request {
 
     /// The part of a source a crop keeps: left, top, right, bottom (0 to 1), never empty.
     pub fn crop_window(crop: [f32; 4]) -> [f32; 4] {
-        let c = |v: f32| if v.is_finite() { v.clamp(0.0, 0.95) } else { 0.0 };
+        let c = |v: f32| {
+            if v.is_finite() {
+                v.clamp(0.0, 0.95)
+            } else {
+                0.0
+            }
+        };
         let [l, t, r, b] = crop.map(c);
-        let (l, r) = if l + r > 0.95 { (l * 0.95 / (l + r), r * 0.95 / (l + r)) } else { (l, r) };
-        let (t, b) = if t + b > 0.95 { (t * 0.95 / (t + b), b * 0.95 / (t + b)) } else { (t, b) };
+        let (l, r) = if l + r > 0.95 {
+            (l * 0.95 / (l + r), r * 0.95 / (l + r))
+        } else {
+            (l, r)
+        };
+        let (t, b) = if t + b > 0.95 {
+            (t * 0.95 / (t + b), b * 0.95 / (t + b))
+        } else {
+            (t, b)
+        };
         [l, t, 1.0 - r, 1.0 - b]
     }
 
@@ -543,7 +625,15 @@ pub mod request {
 
     impl Default for Layer {
         fn default() -> Self {
-            Layer { window: None, name: String::new(), target: Target::Daw, rect: FULL, visible: true, crop: NO_CROP, audio_tracks: 1 }
+            Layer {
+                window: None,
+                name: String::new(),
+                target: Target::Daw,
+                rect: FULL,
+                visible: true,
+                crop: NO_CROP,
+                audio_tracks: 1,
+            }
         }
     }
 
@@ -663,12 +753,21 @@ pub mod request {
         /// the rest (the microphone, the source, normalization, the peak guard) is the user's, for
         /// every preset.
         pub fn quality_part(&self) -> Audio {
-            Audio { codec: self.codec.clone(), kbps: self.kbps, sample_rate: self.sample_rate, daw_delay_ms: self.daw_delay_ms, ..Audio::default() }
+            Audio {
+                codec: self.codec.clone(),
+                kbps: self.kbps,
+                sample_rate: self.sample_rate,
+                daw_delay_ms: self.daw_delay_ms,
+                ..Audio::default()
+            }
         }
 
         /// The same quality-preset part.
         pub fn same_quality(&self, other: &Audio) -> bool {
-            self.codec == other.codec && self.kbps == other.kbps && self.sample_rate == other.sample_rate && self.daw_delay_ms == other.daw_delay_ms
+            self.codec == other.codec
+                && self.kbps == other.kbps
+                && self.sample_rate == other.sample_rate
+                && self.daw_delay_ms == other.daw_delay_ms
         }
     }
 
@@ -725,7 +824,9 @@ pub mod request {
 
     /// The folder of the request files.
     pub fn dir() -> PathBuf {
-        crate::paths::local().join("Wipper").join(format!("requests{}", super::suffix()))
+        crate::paths::local()
+            .join("Wipper")
+            .join(format!("requests{}", super::suffix()))
     }
 
     pub fn path(key: u64) -> PathBuf {
@@ -746,7 +847,10 @@ pub mod request {
 
     pub fn write_job(key: u64, job: &Job) -> std::io::Result<()> {
         std::fs::create_dir_all(dir())?;
-        std::fs::write(job_path(key), serde_json::to_vec(job).map_err(std::io::Error::other)?)
+        std::fs::write(
+            job_path(key),
+            serde_json::to_vec(job).map_err(std::io::Error::other)?,
+        )
     }
 
     pub fn read_job(key: u64) -> Option<Job> {
@@ -806,7 +910,10 @@ pub mod request {
 
         #[test]
         fn missing_fields_take_defaults_and_targets_round_trip() {
-            let r: Request = serde_json::from_str(r#"{"key": 5, "target": {"kind": "region", "rect": [1, 2, 3, 4]}}"#).unwrap();
+            let r: Request = serde_json::from_str(
+                r#"{"key": 5, "target": {"kind": "region", "rect": [1, 2, 3, 4]}}"#,
+            )
+            .unwrap();
             assert_eq!(r.key, 5);
             assert_eq!(r.target, Target::Region { rect: [1, 2, 3, 4] });
             assert_eq!(r.video, Video::default());
@@ -820,8 +927,12 @@ pub mod request {
             let old: Request = serde_json::from_str(r#"{"key": 5, "pid": 70}"#).unwrap();
             assert_eq!((old.pid, old.daw_pid, old.daw_process()), (70, None, 70));
             assert!(!serde_json::to_string(&old).unwrap().contains("daw_pid"));
-            let hosted = Request { daw_pid: Some(12), ..old };
-            let back: Request = serde_json::from_str(&serde_json::to_string(&hosted).unwrap()).unwrap();
+            let hosted = Request {
+                daw_pid: Some(12),
+                ..old
+            };
+            let back: Request =
+                serde_json::from_str(&serde_json::to_string(&hosted).unwrap()).unwrap();
             assert_eq!((back.pid, back.daw_process()), (70, 12));
         }
     }

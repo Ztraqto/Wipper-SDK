@@ -1018,8 +1018,8 @@ pub unsafe extern "C" fn wipper_timelapse_export(
         if (o.struct_size as usize) < size_of::<WipperExportOptions>() {
             return Err(invalid("WipperExportOptions.struct_size is too small"));
         }
-        // SAFETY: the caller's contract.
         let words = |s: *const c_char, default: &str| {
+            // SAFETY: the caller's contract.
             unsafe { text(s) }.map(|s| s.unwrap_or(default).to_string())
         };
         // SAFETY: the caller's contract.

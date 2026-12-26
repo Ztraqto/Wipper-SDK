@@ -34,7 +34,9 @@ pub fn check_picture(request: &Request) -> Result<(), &'static str> {
     if sdk_incompatible(&request.video, &request.audio, &request.encoder)
         && has_picture(&request.layers, &request.target)
     {
-        return Err("SDK encoders output H.264. Choose H.264 with MP4, MOV or MKV, or change encoder.");
+        return Err(
+            "SDK encoders output H.264. Choose H.264 with MP4, MOV or MKV, or change encoder.",
+        );
     }
     if gif_output(&request.video, &request.audio, &request.encoder)
         && !has_picture(&request.layers, &request.target)
@@ -54,11 +56,18 @@ pub fn ffmpeg_audio_note(request: &Request) -> Option<&'static str> {
     let audio = &request.audio;
     let off_track_1 = |mask: u8| mask != 0 && mask & 1 == 0;
     let window_off_track_1 = request.layers.iter().any(|layer| {
-        layer.visible && matches!(layer.target, Target::Window { .. }) && off_track_1(layer.audio_tracks)
+        layer.visible
+            && matches!(layer.target, Target::Window { .. })
+            && off_track_1(layer.audio_tracks)
     });
-    let routes = audio.tracks != 1 || off_track_1(audio.daw_tracks) || (audio.mic && off_track_1(audio.mic_tracks)) || window_off_track_1;
+    let routes = audio.tracks != 1
+        || off_track_1(audio.daw_tracks)
+        || (audio.mic && off_track_1(audio.mic_tracks))
+        || window_off_track_1;
     match (routes, normalize_on(audio.normalize_lufs)) {
-        (true, true) => Some("FFmpeg writes one audio track with every source and does not normalize"),
+        (true, true) => {
+            Some("FFmpeg writes one audio track with every source and does not normalize")
+        }
         (true, false) => Some("FFmpeg writes one audio track with every source"),
         (false, true) => Some("FFmpeg does not normalize"),
         (false, false) => None,
@@ -71,7 +80,9 @@ pub fn has_picture(layers: &[Layer], fallback: &Target) -> bool {
     if layers.is_empty() {
         return picture(fallback);
     }
-    layers.iter().any(|layer| layer.visible && picture(&layer.target))
+    layers
+        .iter()
+        .any(|layer| layer.visible && picture(&layer.target))
 }
 
 /// The containers, in the order the editor lists them.
@@ -93,7 +104,11 @@ pub const MAX_TRACKS: u32 = 8;
 /// The sound tracks a request's file has: 1 ..= [`MAX_TRACKS`] (1 for a GIF, which has none, and
 /// for the sound alone into a WAV file).
 pub fn track_count(audio: &Audio, container: &str) -> u32 {
-    if audio.codec == "wav" || container == "gif" { 1 } else { audio.tracks.clamp(1, MAX_TRACKS) }
+    if audio.codec == "wav" || container == "gif" {
+        1
+    } else {
+        audio.tracks.clamp(1, MAX_TRACKS)
+    }
 }
 
 /// The tracks a source's mask puts it on, among the file's `count` tracks (0-based).
@@ -147,7 +162,9 @@ pub const DAW_DELAYS: [i32; 7] = [0, DAW_DELAY_AUTO, 5, 10, 20, 50, 100];
 /// `block` frames; 0 when off or not understood.
 pub fn daw_delay_ns(setting: i32, rate: f64, block: usize) -> u64 {
     match setting {
-        DAW_DELAY_AUTO if rate > 0.0 && rate.is_finite() => (block.min(16_384) as f64 / rate * 1e9) as u64,
+        DAW_DELAY_AUTO if rate > 0.0 && rate.is_finite() => {
+            (block.min(16_384) as f64 / rate * 1e9) as u64
+        }
         ms if ms > 0 => ms.min(DAW_DELAY_MAX_MS) as u64 * 1_000_000,
         _ => 0,
     }
@@ -163,7 +180,8 @@ pub const PICTURE_DELAYS: [i32; 5] = [0, 100, 200, 300, 500];
 /// reached the plugin (ns): the DAW's delay (`daw_delay_ns`, later) less the picture's delay
 /// (`Audio::picture_delay_ms`, earlier).
 pub fn daw_sound_shift_ns(daw_delay_ns: u64, picture_delay_ms: i32) -> i64 {
-    let picture = i64::from(picture_delay_ms.clamp(-PICTURE_DELAY_MAX_MS, PICTURE_DELAY_MAX_MS)) * 1_000_000;
+    let picture =
+        i64::from(picture_delay_ms.clamp(-PICTURE_DELAY_MAX_MS, PICTURE_DELAY_MAX_MS)) * 1_000_000;
     daw_delay_ns as i64 - picture
 }
 
@@ -216,7 +234,14 @@ pub fn extension(container: &str) -> &'static str {
 /// cannot hold becomes its first one (the sound's bitrate with it). The "wav" sound (the sound
 /// alone, a WAV file) is left as it is. Returns whether anything changed.
 pub fn fix(video: &mut Video, audio: &mut Audio) -> bool {
-    let before = (video.container.clone(), video.codec.clone(), audio.codec.clone(), audio.kbps, audio.sample_rate, video.fps);
+    let before = (
+        video.container.clone(),
+        video.codec.clone(),
+        audio.codec.clone(),
+        audio.kbps,
+        audio.sample_rate,
+        video.fps,
+    );
     if !CONTAINERS.contains(&video.container.as_str()) {
         video.container = "mp4".into();
     }
@@ -242,8 +267,18 @@ pub fn fix(video: &mut Video, audio: &mut Audio) -> bool {
     if audio.daw_delay_ms != DAW_DELAY_AUTO {
         audio.daw_delay_ms = audio.daw_delay_ms.clamp(0, DAW_DELAY_MAX_MS);
     }
-    audio.picture_delay_ms = audio.picture_delay_ms.clamp(-PICTURE_DELAY_MAX_MS, PICTURE_DELAY_MAX_MS);
-    before != (video.container.clone(), video.codec.clone(), audio.codec.clone(), audio.kbps, audio.sample_rate, video.fps)
+    audio.picture_delay_ms = audio
+        .picture_delay_ms
+        .clamp(-PICTURE_DELAY_MAX_MS, PICTURE_DELAY_MAX_MS);
+    before
+        != (
+            video.container.clone(),
+            video.codec.clone(),
+            audio.codec.clone(),
+            audio.kbps,
+            audio.sample_rate,
+            video.fps,
+        )
 }
 
 /// The bitrate a codec gets when it is chosen for the container (0: lossless).
@@ -307,7 +342,9 @@ pub fn gif_size(w: u32, h: u32, max_w: u32, max_h: u32) -> (u32, u32) {
     let (w, h) = (w.max(2), h.max(2));
     let mw = max_w.clamp(2, GIF_MAX_WIDTH);
     let mh = max_h.clamp(2, GIF_MAX_HEIGHT);
-    let scale = (f64::from(mw) / f64::from(w)).min(f64::from(mh) / f64::from(h)).min(1.0);
+    let scale = (f64::from(mw) / f64::from(w))
+        .min(f64::from(mh) / f64::from(h))
+        .min(1.0);
     let even = |v: f64| ((v.round() as u32) & !1).max(2);
     (even(f64::from(w) * scale), even(f64::from(h) * scale))
 }
@@ -318,37 +355,58 @@ mod tests {
 
     #[test]
     fn ffmpeg_records_other_routes_and_normalization_with_a_note() {
-        let mut request = Request::default();
-        request.encoder = "ffmpeg".into();
+        let mut request = Request {
+            encoder: "ffmpeg".into(),
+            ..Request::default()
+        };
         assert_eq!(ffmpeg_audio_note(&request), None);
         let routed = Some("FFmpeg writes one audio track with every source");
         request.audio.tracks = 2;
-        assert_eq!((check_picture(&request), ffmpeg_audio_note(&request)), (Ok(()), routed));
+        assert_eq!(
+            (check_picture(&request), ffmpeg_audio_note(&request)),
+            (Ok(()), routed)
+        );
         request.audio.tracks = 1;
         request.audio.daw_tracks = 2;
         assert_eq!(ffmpeg_audio_note(&request), routed);
         request.audio.daw_tracks = 0;
         request.audio.mic = true;
         request.audio.mic_tracks = 4;
-        assert_eq!((check_picture(&request), ffmpeg_audio_note(&request)), (Ok(()), routed));
+        assert_eq!(
+            (check_picture(&request), ffmpeg_audio_note(&request)),
+            (Ok(()), routed)
+        );
         request.audio.mic = false;
         assert_eq!(ffmpeg_audio_note(&request), None);
-        request.layers.push(Layer { target: Target::Window { hwnd: 1 }, visible: true, audio_tracks: 2, ..Default::default() });
+        request.layers.push(Layer {
+            target: Target::Window { hwnd: 1 },
+            visible: true,
+            audio_tracks: 2,
+            ..Default::default()
+        });
         assert_eq!(ffmpeg_audio_note(&request), routed);
         request.layers[0].visible = false;
         assert_eq!(ffmpeg_audio_note(&request), None);
         request.audio.normalize_lufs = NORMALIZE_PEAK;
-        assert_eq!((check_picture(&request), ffmpeg_audio_note(&request)), (Ok(()), Some("FFmpeg does not normalize")));
+        assert_eq!(
+            (check_picture(&request), ffmpeg_audio_note(&request)),
+            (Ok(()), Some("FFmpeg does not normalize"))
+        );
         request.encoder = "mf".into();
         assert_eq!(ffmpeg_audio_note(&request), None);
-        assert_eq!(request.audio.mic_tracks, 4, "the settings are not rewritten");
+        assert_eq!(
+            request.audio.mic_tracks, 4,
+            "the settings are not rewritten"
+        );
     }
 
     #[test]
     fn sdk_requires_a_container_and_codec_for_h264() {
-        let mut request = Request::default();
-        request.target = Target::Daw;
-        request.encoder = "sdk:test.dll".into();
+        let mut request = Request {
+            target: Target::Daw,
+            encoder: "sdk:test.dll".into(),
+            ..Request::default()
+        };
         request.video.container = "webm".into();
         request.video.codec = "av1".into();
         assert!(check_picture(&request).is_err());
@@ -367,8 +425,15 @@ mod tests {
         request.target = Target::Daw;
         assert!(check_picture(&request).is_ok());
         request.layers = vec![
-            Layer { target: Target::Cursor, ..Default::default() },
-            Layer { target: Target::Daw, visible: false, ..Default::default() },
+            Layer {
+                target: Target::Cursor,
+                ..Default::default()
+            },
+            Layer {
+                target: Target::Daw,
+                visible: false,
+                ..Default::default()
+            },
         ];
         assert!(check_picture(&request).is_err());
         request.layers[1].visible = true;
@@ -385,7 +450,10 @@ mod tests {
         assert!(!fix(&mut v, &mut a), "the defaults fit: MP4, H.264, AAC");
         v.container = "webm".into();
         assert!(fix(&mut v, &mut a));
-        assert_eq!((v.codec.as_str(), a.codec.as_str(), a.kbps), ("av1", "opus", 256));
+        assert_eq!(
+            (v.codec.as_str(), a.codec.as_str(), a.kbps),
+            ("av1", "opus", 256)
+        );
         assert_eq!(a.sample_rate, OPUS_RATE);
         a.sample_rate = 44_100;
         assert!(fix(&mut v, &mut a));
@@ -430,17 +498,43 @@ mod tests {
         assert_eq!(track_count(&a, "mkv"), MAX_TRACKS);
         assert_eq!(track_count(&a, "gif"), 1);
         assert_eq!(tracks_of(0b101, 8).collect::<Vec<_>>(), vec![0, 2]);
-        assert_eq!(tracks_of(0b101, 2).collect::<Vec<_>>(), vec![0], "only the file's tracks");
+        assert_eq!(
+            tracks_of(0b101, 2).collect::<Vec<_>>(),
+            vec![0],
+            "only the file's tracks"
+        );
         assert_eq!(daw_delay_ns(0, 48_000.0, 512), 0);
-        assert_eq!(daw_delay_ns(DAW_DELAY_AUTO, 48_000.0, 480), 10_000_000, "one 480-frame block at 48 kHz");
+        assert_eq!(
+            daw_delay_ns(DAW_DELAY_AUTO, 48_000.0, 480),
+            10_000_000,
+            "one 480-frame block at 48 kHz"
+        );
         assert_eq!(daw_delay_ns(20, 48_000.0, 480), 20_000_000);
-        assert_eq!(daw_delay_ns(99_999, 48_000.0, 480), 1_000_000_000, "at most a second");
+        assert_eq!(
+            daw_delay_ns(99_999, 48_000.0, 480),
+            1_000_000_000,
+            "at most a second"
+        );
         assert_eq!(daw_delay_ns(-7, 48_000.0, 480), 0);
         assert_eq!(daw_sound_shift_ns(4_000_000, 0), 4_000_000);
-        assert_eq!(daw_sound_shift_ns(4_000_000, 500), -496_000_000, "the picture later: the sound earlier");
+        assert_eq!(
+            daw_sound_shift_ns(4_000_000, 500),
+            -496_000_000,
+            "the picture later: the sound earlier"
+        );
         assert_eq!(daw_sound_shift_ns(0, -30), 30_000_000);
-        assert_eq!(daw_sound_shift_ns(0, 99_999), -2_000_000_000, "at most two seconds");
-        assert!(normalize_on(NORMALIZE_PEAK) && normalize_on(-14.0) && !normalize_on(0.0) && !normalize_on(f32::NAN) && !normalize_on(5.0));
+        assert_eq!(
+            daw_sound_shift_ns(0, 99_999),
+            -2_000_000_000,
+            "at most two seconds"
+        );
+        assert!(
+            normalize_on(NORMALIZE_PEAK)
+                && normalize_on(-14.0)
+                && !normalize_on(0.0)
+                && !normalize_on(f32::NAN)
+                && !normalize_on(5.0)
+        );
         assert_eq!(gif_size(1920, 1080, 1920, 1080), (640, 360));
         assert_eq!(gif_size(320, 200, 1920, 1080), (320, 200));
         assert_eq!(gif_size(1080, 1920, 1920, 1080), (270, 480));

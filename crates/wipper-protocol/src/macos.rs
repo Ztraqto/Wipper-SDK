@@ -1,7 +1,10 @@
 //! macOS: the few CoreFoundation and CoreGraphics calls Wipper uses (the Engine's capture, the
-//! plugin's list of windows and monitors), declared by hand (C ABI), and small safe helpers.
+//! plugin's list of windows and monitors), declared by hand (C ABI), and small helpers.
+//!
+//! A reference given to a helper here is null (where the helper says so) or a live object: what
+//! CoreFoundation returned, while its owner ([`Owned`]) lives.
 
-#![allow(non_upper_case_globals, non_snake_case, dead_code)]
+#![allow(non_upper_case_globals, reason = "the names are Apple's")]
 
 use std::ffi::c_void;
 
@@ -111,7 +114,12 @@ unsafe extern "C" {
     pub fn CFNumberGetTypeID() -> usize;
     pub fn CFArrayGetCount(a: CFArrayRef) -> CFIndex;
     pub fn CFArrayGetValueAtIndex(a: CFArrayRef, i: CFIndex) -> *const c_void;
-    pub fn CFArrayCreate(alloc: CFAllocatorRef, values: *const *const c_void, n: CFIndex, callbacks: *const CFArrayCallBacks) -> CFArrayRef;
+    pub fn CFArrayCreate(
+        alloc: CFAllocatorRef,
+        values: *const *const c_void,
+        n: CFIndex,
+        callbacks: *const CFArrayCallBacks,
+    ) -> CFArrayRef;
     pub fn CFDictionaryGetValue(d: CFDictionaryRef, key: *const c_void) -> *const c_void;
     pub fn CFDictionaryCreate(
         alloc: CFAllocatorRef,
@@ -122,10 +130,25 @@ unsafe extern "C" {
         vc: *const CFDictionaryValueCallBacks,
     ) -> CFDictionaryRef;
     pub fn CFNumberGetValue(n: CFNumberRef, kind: CFIndex, out: *mut c_void) -> Boolean;
-    pub fn CFNumberCreate(alloc: CFAllocatorRef, kind: CFIndex, value: *const c_void) -> CFNumberRef;
+    pub fn CFNumberCreate(
+        alloc: CFAllocatorRef,
+        kind: CFIndex,
+        value: *const c_void,
+    ) -> CFNumberRef;
     pub fn CFStringGetLength(s: CFStringRef) -> CFIndex;
-    pub fn CFStringGetCString(s: CFStringRef, buf: *mut u8, size: CFIndex, encoding: u32) -> Boolean;
-    pub fn CFStringCreateWithBytes(alloc: CFAllocatorRef, bytes: *const u8, n: CFIndex, encoding: u32, external: Boolean) -> CFStringRef;
+    pub fn CFStringGetCString(
+        s: CFStringRef,
+        buf: *mut u8,
+        size: CFIndex,
+        encoding: u32,
+    ) -> Boolean;
+    pub fn CFStringCreateWithBytes(
+        alloc: CFAllocatorRef,
+        bytes: *const u8,
+        n: CFIndex,
+        encoding: u32,
+        external: Boolean,
+    ) -> CFStringRef;
     pub fn CFDataGetBytePtr(d: CFDataRef) -> *const u8;
     pub fn CFDataGetLength(d: CFDataRef) -> CFIndex;
 }
@@ -145,10 +168,24 @@ unsafe extern "C" {
     pub static kCGColorSpaceSRGB: CFStringRef;
 
     pub fn CGWindowListCopyWindowInfo(option: u32, relative_to: CGWindowID) -> CFArrayRef;
-    pub fn CGWindowListCreateImage(bounds: CGRect, option: u32, window: CGWindowID, image_option: u32) -> CGImageRef;
-    pub fn CGWindowListCreateImageFromArray(bounds: CGRect, windows: CFArrayRef, image_option: u32) -> CGImageRef;
-    pub fn CGRectMakeWithDictionaryRepresentation(dict: CFDictionaryRef, rect: *mut CGRect) -> bool;
-    pub fn CGGetActiveDisplayList(max: u32, displays: *mut CGDirectDisplayID, count: *mut u32) -> i32;
+    pub fn CGWindowListCreateImage(
+        bounds: CGRect,
+        option: u32,
+        window: CGWindowID,
+        image_option: u32,
+    ) -> CGImageRef;
+    pub fn CGWindowListCreateImageFromArray(
+        bounds: CGRect,
+        windows: CFArrayRef,
+        image_option: u32,
+    ) -> CGImageRef;
+    pub fn CGRectMakeWithDictionaryRepresentation(dict: CFDictionaryRef, rect: *mut CGRect)
+    -> bool;
+    pub fn CGGetActiveDisplayList(
+        max: u32,
+        displays: *mut CGDirectDisplayID,
+        count: *mut u32,
+    ) -> i32;
     pub fn CGMainDisplayID() -> CGDirectDisplayID;
     pub fn CGDisplayBounds(display: CGDirectDisplayID) -> CGRect;
     pub fn CGDisplayPixelsWide(display: CGDirectDisplayID) -> usize;
@@ -163,7 +200,15 @@ unsafe extern "C" {
     pub fn CGImageGetDataProvider(image: CGImageRef) -> CGDataProviderRef;
     pub fn CGDataProviderCopyData(provider: CGDataProviderRef) -> CFDataRef;
     pub fn CGColorSpaceCreateWithName(name: CFStringRef) -> CGColorSpaceRef;
-    pub fn CGBitmapContextCreate(data: *mut c_void, width: usize, height: usize, bits_per_component: usize, bytes_per_row: usize, space: CGColorSpaceRef, info: u32) -> CGContextRef;
+    pub fn CGBitmapContextCreate(
+        data: *mut c_void,
+        width: usize,
+        height: usize,
+        bits_per_component: usize,
+        bytes_per_row: usize,
+        space: CGColorSpaceRef,
+        info: u32,
+    ) -> CGContextRef;
     pub fn CGContextDrawImage(context: CGContextRef, rect: CGRect, image: CGImageRef);
     pub fn CGPreflightScreenCaptureAccess() -> bool;
     pub fn CGRequestScreenCaptureAccess() -> bool;
@@ -181,6 +226,7 @@ impl Owned {
 
 impl Drop for Owned {
     fn drop(&mut self) {
+        // SAFETY: the reference this value owns, released once.
         unsafe { CFRelease(self.0) };
     }
 }
@@ -189,14 +235,28 @@ impl Drop for Owned {
 // immutable.
 unsafe impl Send for Owned {}
 
-/// A CFString as a Rust string.
-pub fn string(s: CFStringRef) -> Option<String> {
+/// A CFString as a Rust string; None for null and for another kind of object.
+///
+/// # Safety
+/// `s` is null or a live CoreFoundation object.
+pub unsafe fn string(s: CFStringRef) -> Option<String> {
+    // SAFETY: a question about a live object.
     if s.is_null() || unsafe { CFGetTypeID(s) != CFStringGetTypeID() } {
         return None;
     }
+    // SAFETY: it is a live CFString.
     let len = unsafe { CFStringGetLength(s) };
     let mut buf = vec![0u8; len as usize * 4 + 1];
-    if unsafe { CFStringGetCString(s, buf.as_mut_ptr(), buf.len() as CFIndex, kCFStringEncodingUTF8) } == 0 {
+    // SAFETY: as above, into a buffer of the size told.
+    if unsafe {
+        CFStringGetCString(
+            s,
+            buf.as_mut_ptr(),
+            buf.len() as CFIndex,
+            kCFStringEncodingUTF8,
+        )
+    } == 0
+    {
         return None;
     }
     let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
@@ -206,32 +266,64 @@ pub fn string(s: CFStringRef) -> Option<String> {
 
 /// A new CFString (owned).
 pub fn cfstring(s: &str) -> Owned {
-    Owned(unsafe { CFStringCreateWithBytes(kCFAllocatorDefault, s.as_ptr(), s.len() as CFIndex, kCFStringEncodingUTF8, 0) })
+    // SAFETY: the bytes are read during the call; the new reference goes to `Owned`.
+    Owned(unsafe {
+        CFStringCreateWithBytes(
+            kCFAllocatorDefault,
+            s.as_ptr(),
+            s.len() as CFIndex,
+            kCFStringEncodingUTF8,
+            0,
+        )
+    })
 }
 
 /// A new CFNumber holding an i32 (owned).
 pub fn cfnumber_i32(v: i32) -> Owned {
-    Owned(unsafe { CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &v as *const i32 as *const c_void) })
+    // SAFETY: a number of the type told, read during the call; the new reference goes to `Owned`.
+    Owned(unsafe {
+        CFNumberCreate(
+            kCFAllocatorDefault,
+            kCFNumberSInt32Type,
+            &v as *const i32 as *const c_void,
+        )
+    })
 }
 
 /// A new CFNumber holding an f64 (owned).
 pub fn cfnumber_f64(v: f64) -> Owned {
-    Owned(unsafe { CFNumberCreate(kCFAllocatorDefault, kCFNumberFloat64Type, &v as *const f64 as *const c_void) })
+    // SAFETY: a number of the type told, read during the call; the new reference goes to `Owned`.
+    Owned(unsafe {
+        CFNumberCreate(
+            kCFAllocatorDefault,
+            kCFNumberFloat64Type,
+            &v as *const f64 as *const c_void,
+        )
+    })
 }
 
-/// A CFNumber's value as i64.
-pub fn number(n: CFNumberRef) -> Option<i64> {
+/// A CFNumber's value as i64; None for null and for another kind of object.
+///
+/// # Safety
+/// `n` is null or a live CoreFoundation object.
+pub unsafe fn number(n: CFNumberRef) -> Option<i64> {
+    // SAFETY: a question about a live object.
     if n.is_null() || unsafe { CFGetTypeID(n) != CFNumberGetTypeID() } {
         return None;
     }
     let mut v = 0i64;
-    (unsafe { CFNumberGetValue(n, kCFNumberSInt64Type, &mut v as *mut i64 as *mut c_void) } != 0).then_some(v)
+    // SAFETY: it is a live CFNumber, and `v` is of the type told.
+    let exact =
+        unsafe { CFNumberGetValue(n, kCFNumberSInt64Type, &mut v as *mut i64 as *mut c_void) } != 0;
+    exact.then_some(v)
 }
 
 /// A dictionary of CF objects (owned); the keys and values are retained by it.
 pub fn dictionary(pairs: &[(CFTypeRef, CFTypeRef)]) -> Owned {
     let keys: Vec<*const c_void> = pairs.iter().map(|p| p.0).collect();
     let values: Vec<*const c_void> = pairs.iter().map(|p| p.1).collect();
+    // SAFETY: as many keys as values, all live objects, which the dictionary retains; the new
+    // reference goes to `Owned`.
     Owned(unsafe {
         CFDictionaryCreate(
             kCFAllocatorDefault,
@@ -261,13 +353,20 @@ pub struct WindowInfo {
 
 /// The windows on the screen, front first.
 pub fn on_screen_windows() -> Vec<WindowInfo> {
-    windows_with(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID)
+    windows_with(
+        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
+        kCGNullWindowID,
+    )
 }
 
 /// As [`on_screen_windows`], without the names (`owner`, `title` empty): for what runs many times
 /// a second (the capture), where making strings of every window's names is wasted.
 pub fn on_screen_windows_bare() -> Vec<WindowInfo> {
-    list_windows(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID, false)
+    list_windows(
+        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
+        kCGNullWindowID,
+        false,
+    )
 }
 
 pub fn windows_with(option: u32, relative_to: CGWindowID) -> Vec<WindowInfo> {
@@ -275,48 +374,78 @@ pub fn windows_with(option: u32, relative_to: CGWindowID) -> Vec<WindowInfo> {
 }
 
 fn list_windows(option: u32, relative_to: CGWindowID, names: bool) -> Vec<WindowInfo> {
-    let Some(list) = Owned::new(unsafe { CGWindowListCopyWindowInfo(option, relative_to) }) else { return Vec::new() };
+    // SAFETY: a question to the system; the new reference goes to `Owned`.
+    let Some(list) = Owned::new(unsafe { CGWindowListCopyWindowInfo(option, relative_to) }) else {
+        return Vec::new();
+    };
+    // SAFETY: `list` is a live CFArray.
     let n = unsafe { CFArrayGetCount(list.0) };
     let mut out = Vec::with_capacity(n.max(0) as usize);
     for i in 0..n {
-        let d = unsafe { CFArrayGetValueAtIndex(list.0, i) };
-        let get = |k: CFStringRef| unsafe { CFDictionaryGetValue(d, k) };
-        let mut bounds = CGRect::default();
-        let b = get(unsafe { kCGWindowBounds });
-        if b.is_null() || !unsafe { CGRectMakeWithDictionaryRepresentation(b, &mut bounds) } {
-            continue;
-        }
-        let alpha = {
-            let a = get(unsafe { kCGWindowAlpha });
-            let mut v = 1.0f64;
-            if !a.is_null() {
-                unsafe { CFNumberGetValue(a, kCFNumberFloat64Type, &mut v as *mut f64 as *mut c_void) };
-            }
-            v
-        };
-        out.push(WindowInfo {
-            id: number(get(unsafe { kCGWindowNumber })).unwrap_or(0) as CGWindowID,
-            pid: number(get(unsafe { kCGWindowOwnerPID })).unwrap_or(0) as u32,
-            owner: if names { string(get(unsafe { kCGWindowOwnerName })).unwrap_or_default() } else { String::new() },
-            title: if names { string(get(unsafe { kCGWindowName })).unwrap_or_default() } else { String::new() },
-            bounds,
-            layer: number(get(unsafe { kCGWindowLayer })).unwrap_or(0),
-            alpha,
-            sharing: number(get(unsafe { kCGWindowSharingState })).unwrap_or(1),
-        });
+        // SAFETY: `i` is within the live array, whose items are dictionaries that live as long
+        // as it does.
+        out.extend(unsafe { window_info(CFArrayGetValueAtIndex(list.0, i), names) });
     }
     out
+}
+
+/// What the system's list says of a window; None without its bounds.
+///
+/// # Safety
+/// `window` is a live dictionary of `CGWindowListCopyWindowInfo`.
+unsafe fn window_info(window: CFDictionaryRef, names: bool) -> Option<WindowInfo> {
+    let mut bounds = CGRect::default();
+    let mut alpha = 1.0f64;
+    // SAFETY: the dictionary is live, and so are its values while it is; the keys are the
+    // system's constants. The bounds are a dictionary and the alpha a number, as Apple documents
+    // them, written into variables of those types.
+    unsafe {
+        let get = |key: CFStringRef| CFDictionaryGetValue(window, key);
+        let b = get(kCGWindowBounds);
+        if b.is_null() || !CGRectMakeWithDictionaryRepresentation(b, &mut bounds) {
+            return None;
+        }
+        let a = get(kCGWindowAlpha);
+        if !a.is_null() {
+            CFNumberGetValue(
+                a,
+                kCFNumberFloat64Type,
+                &mut alpha as *mut f64 as *mut c_void,
+            );
+        }
+        let name = |key: CFStringRef| {
+            if names {
+                string(get(key)).unwrap_or_default()
+            } else {
+                String::new()
+            }
+        };
+        Some(WindowInfo {
+            id: number(get(kCGWindowNumber)).unwrap_or(0) as CGWindowID,
+            pid: number(get(kCGWindowOwnerPID)).unwrap_or(0) as u32,
+            owner: name(kCGWindowOwnerName),
+            title: name(kCGWindowName),
+            bounds,
+            layer: number(get(kCGWindowLayer)).unwrap_or(0),
+            alpha,
+            sharing: number(get(kCGWindowSharingState)).unwrap_or(1),
+        })
+    }
 }
 
 /// The active displays and their bounds (points, global coordinates), the main one first.
 pub fn displays() -> Vec<(CGDirectDisplayID, CGRect)> {
     let mut ids = [0u32; 16];
     let mut n = 0u32;
+    // SAFETY: at most the 16 ids there is room for are written.
     if unsafe { CGGetActiveDisplayList(16, ids.as_mut_ptr(), &mut n) } != 0 {
         return Vec::new();
     }
+    // SAFETY: a question to the system.
     let main = unsafe { CGMainDisplayID() };
-    let mut list: Vec<_> = ids[..n as usize].iter().map(|&d| (d, unsafe { CGDisplayBounds(d) })).collect();
+    // SAFETY: a question about a display; one that is gone has an empty rectangle.
+    let bounds = |d| unsafe { CGDisplayBounds(d) };
+    let mut list: Vec<_> = ids[..n as usize].iter().map(|&d| (d, bounds(d))).collect();
     list.sort_by_key(|(d, _)| *d != main);
     list
 }

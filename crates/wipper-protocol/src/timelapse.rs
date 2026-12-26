@@ -58,7 +58,12 @@ pub struct Format {
 impl Format {
     /// The format of a timelapse that begins with `r` on a picture of `canvas`.
     pub fn of(r: &Request, canvas: [u32; 2]) -> Format {
-        Format { canvas, max: [r.video.max_width, r.video.max_height], fps: r.video.fps, codec: r.video.codec.clone() }
+        Format {
+            canvas,
+            max: [r.video.max_width, r.video.max_height],
+            fps: r.video.fps,
+            codec: r.video.codec.clone(),
+        }
     }
 
     pub fn apply(&self, r: &mut Request) {
@@ -82,7 +87,10 @@ pub fn canvas_size(rect: [i32; 4], crop: [f32; 4]) -> [u32; 2] {
         let pixels = to.saturating_sub(from).max(2) as f32 * part * scale;
         (pixels.round().clamp(2.0, LARGEST) as u32).next_multiple_of(2)
     };
-    [side(rect[0], rect[2], crop[2] - crop[0]), side(rect[1], rect[3], crop[3] - crop[1])]
+    [
+        side(rect[0], rect[2], crop[2] - crop[0]),
+        side(rect[1], rect[3], crop[3] - crop[1]),
+    ]
 }
 
 /// Makes the settings those of a part of a timelapse: one kind of file, whatever the settings are
@@ -259,11 +267,17 @@ pub enum ExportQuality {
 }
 
 impl ExportQuality {
-    pub const ALL: [ExportQuality; 3] = [ExportQuality::High, ExportQuality::Standard, ExportQuality::Small];
+    pub const ALL: [ExportQuality; 3] = [
+        ExportQuality::High,
+        ExportQuality::Standard,
+        ExportQuality::Small,
+    ];
 }
 
 pub fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 /// The mutex the timelapse's Engine holds.
@@ -320,9 +334,12 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Option<T
 
 /// None: there is no such file.
 fn load_json<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> io::Result<Option<T>> {
-    let failed = |e: io::Error| io::Error::new(e.kind(), format!("cannot read {}: {e}", path.display()));
+    let failed =
+        |e: io::Error| io::Error::new(e.kind(), format!("cannot read {}: {e}", path.display()));
     match std::fs::read(path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|e| failed(e.into())),
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|e| failed(e.into())),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(failed(e)),
     }
@@ -331,7 +348,10 @@ fn load_json<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> io::Resu
 /// One that is gone already is fine: the Engine and who asked it both take files away.
 fn remove_file(path: &std::path::Path) -> io::Result<()> {
     match std::fs::remove_file(path) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(io::Error::new(e.kind(), format!("cannot remove {}: {e}", path.display()))),
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(io::Error::new(
+            e.kind(),
+            format!("cannot remove {}: {e}", path.display()),
+        )),
         _ => Ok(()),
     }
 }
@@ -350,7 +370,9 @@ pub fn end_job(key: u64, why: &str) -> io::Result<()> {
     if !running() {
         return remove_job(key);
     }
-    let Some(mut job) = load_json::<Job>(&job_path(key))? else { return Ok(()) };
+    let Some(mut job) = load_json::<Job>(&job_path(key))? else {
+        return Ok(());
+    };
     if !job.ended.is_empty() {
         return Ok(());
     }
@@ -363,13 +385,22 @@ pub fn remove_job(key: u64) -> io::Result<()> {
 }
 
 fn files(ending: &str) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(dir()) else { return Vec::new() };
-    entries.flatten().map(|e| e.path()).filter(|p| p.to_string_lossy().ends_with(ending)).collect()
+    let Ok(entries) = std::fs::read_dir(dir()) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.to_string_lossy().ends_with(ending))
+        .collect()
 }
 
 /// Every job, the oldest first.
 pub fn jobs() -> Vec<Job> {
-    let mut jobs: Vec<Job> = files(".job.json").iter().filter_map(|p| read_json(p)).collect();
+    let mut jobs: Vec<Job> = files(".job.json")
+        .iter()
+        .filter_map(|p| read_json(p))
+        .collect();
     jobs.sort_by_key(|j| (j.since_ms, j.request.key));
     jobs
 }
@@ -380,7 +411,10 @@ pub fn write_export(job: &ExportJob) -> io::Result<()> {
 
 /// The exports asked for; taken ones are [`remove_export`]d when they ended.
 pub fn exports() -> Vec<ExportJob> {
-    files(".export.json").iter().filter_map(|p| read_json(p)).collect()
+    files(".export.json")
+        .iter()
+        .filter_map(|p| read_json(p))
+        .collect()
 }
 
 /// Ends an export's request: it is done, or the user cancelled it (the Engine stops it).
@@ -424,7 +458,16 @@ mod tests {
 
     #[test]
     fn a_segment_goes_on_through_what_follows_the_windows_but_not_a_new_name() {
-        let old = Request { key: 4, project: Some(crate::project::Project::new("A")), timelapse: Some(Segment { id: "t".into(), interval_ms: 1_000, started_ms: 5 }), ..Request::default() };
+        let old = Request {
+            key: 4,
+            project: Some(crate::project::Project::new("A")),
+            timelapse: Some(Segment {
+                id: "t".into(),
+                interval_ms: 1_000,
+                started_ms: 5,
+            }),
+            ..Request::default()
+        };
         let mut new = old.clone();
         new.masks = vec![[0, 0, 5, 5]];
         new.timelapse.as_mut().unwrap().started_ms = 9;
@@ -434,7 +477,13 @@ mod tests {
         assert!(!same_segment(&old, &named));
         new.timelapse.as_mut().unwrap().interval_ms = 2_000;
         assert!(!same_segment(&old, &new));
-        let other = Request { project: Some(crate::project::Project::new("A")), ..old.clone() };
-        assert!(!same_segment(&old, &other), "another project of the same name");
+        let other = Request {
+            project: Some(crate::project::Project::new("A")),
+            ..old.clone()
+        };
+        assert!(
+            !same_segment(&old, &other),
+            "another project of the same name"
+        );
     }
 }

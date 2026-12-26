@@ -19,6 +19,8 @@
 //! Every call is made off the audio thread, except [`AudioSender::write`], which neither blocks
 //! nor allocates.
 
+#![warn(clippy::undocumented_unsafe_blocks)]
+
 mod canvas;
 pub mod engine;
 pub mod ffi;

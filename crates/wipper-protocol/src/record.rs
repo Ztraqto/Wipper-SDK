@@ -119,7 +119,8 @@ const STOP_MS: u64 = 10_000;
 
 /// When the recording stopped and went on between two segments that follow each other.
 pub fn stop_between(before: &Entry, after: &Entry) -> Option<(u64, u64)> {
-    (after.started_ms >= before.ended_ms.saturating_add(STOP_MS)).then_some((before.ended_ms, after.started_ms))
+    (after.started_ms >= before.ended_ms.saturating_add(STOP_MS))
+        .then_some((before.ended_ms, after.started_ms))
 }
 
 /// `ms` since 1970 on a clock on the wall `offset` minutes east of UTC: `2026-12-23T14:04:03.021Z`.
@@ -161,7 +162,12 @@ pub fn days(segments: &[&Entry]) -> Vec<Day> {
         if at == 0 {
             now = begins;
         } else if begins > now && stop_between(segments[at - 1], e).is_some() {
-            found.push(Day { at, day: dates.len(), date: begins.clone(), utc_offset_minutes: e.utc_offset_minutes });
+            found.push(Day {
+                at,
+                day: dates.len(),
+                date: begins.clone(),
+                utc_offset_minutes: e.utc_offset_minutes,
+            });
             now = begins;
         }
         // Work past midnight counts for both days.
@@ -179,7 +185,11 @@ impl Entry {
     }
 
     fn own_hash(&self) -> String {
-        let text = serde_json::to_vec(&Entry { hash: String::new(), ..self.clone() }).unwrap_or_default();
+        let text = serde_json::to_vec(&Entry {
+            hash: String::new(),
+            ..self.clone()
+        })
+        .expect("an entry is numbers and text");
         hex(&Sha256::digest(text))
     }
 }
@@ -198,25 +208,43 @@ pub fn utc(ms: u64) -> String {
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
     let (s, milli) = (ms_of_day / 1_000, ms_of_day % 1_000);
-    format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{milli:03}Z", s / 3_600, s / 60 % 60, s % 60)
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{milli:03}Z",
+        s / 3_600,
+        s / 60 % 60,
+        s % 60
+    )
 }
 
 impl Record {
     pub fn new(project: &Project, timelapse: &str) -> Record {
-        Record { format: FORMAT, wipper: crate::VERSION_SHOWN.into(), project: project.clone(), timelapse: timelapse.into(), ..Record::default() }
+        Record {
+            format: FORMAT,
+            wipper: crate::VERSION_SHOWN.into(),
+            project: project.clone(),
+            timelapse: timelapse.into(),
+            ..Record::default()
+        }
     }
 
     pub fn load(path: &Path) -> io::Result<Record> {
-        let record: Record = serde_json::from_slice(&std::fs::read(path)?).map_err(io::Error::other)?;
+        let record: Record =
+            serde_json::from_slice(&std::fs::read(path)?).map_err(io::Error::other)?;
         if record.format > FORMAT {
-            return Err(io::Error::other(format!("{} was written by a newer Wipper", path.display())));
+            return Err(io::Error::other(format!(
+                "{} was written by a newer Wipper",
+                path.display()
+            )));
         }
         Ok(record)
     }
 
     /// The start of the chain: the project's name is not in it (it can be changed).
     fn root(&self) -> String {
-        hex(&Sha256::digest(format!("wipper-timelapse {} {}", self.project.id, self.timelapse)))
+        hex(&Sha256::digest(format!(
+            "wipper-timelapse {} {}",
+            self.project.id, self.timelapse
+        )))
     }
 
     /// Adds `entry` at the end of the chain.
@@ -224,7 +252,10 @@ impl Record {
         entry.wipper = crate::VERSION_SHOWN.into();
         entry.started = utc(entry.started_ms);
         entry.ended = utc(entry.ended_ms);
-        entry.previous = self.entries.last().map_or_else(|| self.root(), |e| e.hash.clone());
+        entry.previous = self
+            .entries
+            .last()
+            .map_or_else(|| self.root(), |e| e.hash.clone());
         entry.hash = entry.own_hash();
         self.entries.push(entry);
     }
@@ -235,7 +266,10 @@ impl Record {
 
     /// How many times the recording stopped and went on.
     pub fn stops(&self) -> usize {
-        self.segments().zip(self.segments().skip(1)).filter(|(a, b)| stop_between(a, b).is_some()).count()
+        self.segments()
+            .zip(self.segments().skip(1))
+            .filter(|(a, b)| stop_between(a, b).is_some())
+            .count()
     }
 
     /// What does not agree in the chain, and (`files`: the record's folder) in the files.
@@ -247,10 +281,16 @@ impl Record {
                 found.push(Trouble::Chain(e.file.clone()));
             }
             previous.clone_from(&e.hash);
-            let Some(folder) = files.filter(|_| !e.elsewhere) else { continue };
+            let Some(folder) = files.filter(|_| !e.elsewhere) else {
+                continue;
+            };
             let path = file_of(folder, e);
             // A record from someone else names a file of its folder, nothing else.
-            if Path::new(&e.file).file_name().is_none_or(|n| n != e.file.as_str()) || !path.is_file() {
+            if Path::new(&e.file)
+                .file_name()
+                .is_none_or(|n| n != e.file.as_str())
+                || !path.is_file()
+            {
                 found.push(Trouble::Missing(e.file.clone()));
             } else if file_sha256(&path).ok().as_deref() != Some(e.sha256.as_str()) {
                 found.push(Trouble::Changed(e.file.clone()));
@@ -262,12 +302,20 @@ impl Record {
 
 /// Where the videos made of the segments in `folder` go: out of [`DATA`].
 pub fn exports_dir(folder: &Path) -> &Path {
-    if folder.file_name().is_some_and(|n| n == DATA) { folder.parent().unwrap_or(folder) } else { folder }
+    if folder.file_name().is_some_and(|n| n == DATA) {
+        folder.parent().unwrap_or(folder)
+    } else {
+        folder
+    }
 }
 
 fn file_of(folder: &Path, e: &Entry) -> PathBuf {
     let beside = folder.join(&e.file);
-    if e.kind == "export" && !beside.is_file() { exports_dir(folder).join(&e.file) } else { beside }
+    if e.kind == "export" && !beside.is_file() {
+        exports_dir(folder).join(&e.file)
+    } else {
+        beside
+    }
 }
 
 /// Where the segments and records of the timelapses in `main` are.
@@ -278,14 +326,17 @@ pub fn data_dir(main: &Path) -> PathBuf {
 /// The folders records in `main` may be in: [`data_dir`], and those of the projects' folders of
 /// earlier builds of 1.1.0.
 pub fn data_dirs(main: &Path) -> Vec<PathBuf> {
-    let old = crate::project::folders(main).into_iter().map(|p| p.join(FOLDER)).filter(|p| p.is_dir());
+    let old = crate::project::folders(main)
+        .into_iter()
+        .map(|p| p.join(FOLDER))
+        .filter(|p| p.is_dir());
     std::iter::once(data_dir(main)).chain(old).collect()
 }
 
 /// Moves the timelapses of the projects' folders of earlier builds of 1.1.0 to where they are now.
 /// Nothing may be written in them meanwhile. A timelapse one of whose names is taken there, or
 /// whose files are in use, stays as it is; one that was moved in part (a crash) is moved on.
-/// Returns what stayed, and why.
+/// Returns what stayed or is not whole, and why.
 pub fn tidy(main: &Path) -> Vec<(PathBuf, io::Error)> {
     let to = data_dir(main);
     let mut stayed = Vec::new();
@@ -295,14 +346,16 @@ pub fn tidy(main: &Path) -> Vec<(PathBuf, io::Error)> {
                 stayed.push((path, e));
             }
         }
-        // What is left when it is empty: the marks of the files that were there.
+        // What is left when it is empty: the marks of the files that were there. A folder that
+        // cannot be removed (something was put in it, or it is open) harms nothing.
         let marks = folder.join(".wipper").join("history");
-        if std::fs::read_dir(&folder).is_ok_and(|e| e.flatten().all(|e| e.file_name() == ".wipper")) {
+        if std::fs::read_dir(&folder).is_ok_and(|e| e.flatten().all(|e| e.file_name() == ".wipper"))
+        {
             for mark in std::fs::read_dir(&marks).into_iter().flatten().flatten() {
-                let _ = std::fs::remove_dir(mark.path());
+                let _stays = std::fs::remove_dir(mark.path());
             }
             for dir in [marks.as_path(), &folder.join(".wipper"), &folder] {
-                let _ = std::fs::remove_dir(dir);
+                let _stays = std::fs::remove_dir(dir);
             }
         }
     }
@@ -310,15 +363,30 @@ pub fn tidy(main: &Path) -> Vec<(PathBuf, io::Error)> {
 }
 
 fn move_record(folder: &Path, path: &Path, record: &Record, to: &Path) -> io::Result<()> {
-    let taken = |p: &Path| io::Error::new(io::ErrorKind::AlreadyExists, format!("{} is there", p.display()));
+    let taken = |p: &Path| {
+        io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            format!("{} is there", p.display()),
+        )
+    };
     let new = to.join(path.file_name().unwrap_or_default());
     if new.exists() || find(to, &record.timelapse).is_some() {
         return Err(taken(&new));
     }
     let mut moves = Vec::new();
-    for e in record.entries.iter().filter(|e| !e.elsewhere && Path::new(&e.file).file_name().is_some_and(|n| n == e.file.as_str())) {
+    for e in record.entries.iter().filter(|e| {
+        !e.elsewhere
+            && Path::new(&e.file)
+                .file_name()
+                .is_some_and(|n| n == e.file.as_str())
+    }) {
         let from = folder.join(&e.file);
-        let to = if e.kind == "export" { exports_dir(to) } else { to }.join(&e.file);
+        let to = if e.kind == "export" {
+            exports_dir(to)
+        } else {
+            to
+        }
+        .join(&e.file);
         match (from.is_file(), std::fs::metadata(&to)) {
             (true, Err(_)) => moves.push((from, to)),
             // Moved before.
@@ -331,16 +399,37 @@ fn move_record(folder: &Path, path: &Path, record: &Record, to: &Path) -> io::Re
     moves.push((path.to_path_buf(), new));
     for (n, (from, to)) in moves.iter().enumerate() {
         if let Err(e) = std::fs::rename(from, to) {
-            for (from, to) in moves[..n].iter().rev() {
-                let _ = std::fs::rename(to, from);
-            }
-            return Err(e);
+            // What cannot go back is where it was to go: the next [`tidy`] moves the rest on.
+            let left: String = moves[..n]
+                .iter()
+                .rev()
+                .filter_map(|(from, to)| {
+                    std::fs::rename(to, from)
+                        .err()
+                        .map(|e| format!("; {} was moved and cannot go back: {e}", to.display()))
+                })
+                .collect();
+            return Err(io::Error::new(
+                e.kind(),
+                format!("{}: {e}{left}", from.display()),
+            ));
         }
     }
-    for (_, video) in moves.iter().filter(|(_, v)| v.parent() == Some(exports_dir(to))) {
+    for (_, video) in moves
+        .iter()
+        .filter(|(_, v)| v.parent() == Some(exports_dir(to)))
+    {
         // The history lists what is marked.
         if let Some(stamp) = video.to_str().and_then(crate::engine::FileStamp::read) {
-            let _ = stamp.remember(video);
+            stamp.remember(video).map_err(|e| {
+                io::Error::new(
+                    e.kind(),
+                    format!(
+                        "moved, but {} is not marked for the history: {e}",
+                        video.display()
+                    ),
+                )
+            })?;
         }
     }
     Ok(())
@@ -348,7 +437,9 @@ fn move_record(folder: &Path, path: &Path, record: &Record, to: &Path) -> io::Re
 
 /// The records in a folder of segments, the newest first.
 pub fn records(folder: &Path) -> Vec<(PathBuf, Record)> {
-    let Ok(entries) = std::fs::read_dir(folder) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
     let mut list: Vec<(PathBuf, Record)> = entries
         .flatten()
         .map(|e| e.path())
@@ -372,16 +463,30 @@ pub fn append(folder: &Path, project: &Project, id: &str, entry: Entry) -> io::R
 }
 
 /// The same for a file that may be in another folder.
-pub fn append_file(folder: &Path, project: &Project, id: &str, mut entry: Entry, file: &Path) -> io::Result<PathBuf> {
+pub fn append_file(
+    folder: &Path,
+    project: &Project,
+    id: &str,
+    mut entry: Entry,
+    file: &Path,
+) -> io::Result<PathBuf> {
     entry.sha256 = file_sha256(file)?;
     entry.bytes = std::fs::metadata(file)?.len();
-    entry.elsewhere = !file.parent().is_some_and(|p| p == folder || p == exports_dir(folder));
+    entry.elsewhere = !file
+        .parent()
+        .is_some_and(|p| p == folder || p == exports_dir(folder));
     let (path, mut record) = match find(folder, id) {
         Some(found) => found,
         None => {
             let name = project.file_name();
             let free = (1u32..)
-                .map(|n| folder.join(if n == 1 { format!("{name}{ENDING}") } else { format!("{name} ({n}){ENDING}") }))
+                .map(|n| {
+                    folder.join(if n == 1 {
+                        format!("{name}{ENDING}")
+                    } else {
+                        format!("{name} ({n}){ENDING}")
+                    })
+                })
                 .find(|p| !p.exists())
                 .unwrap_or_else(|| folder.join(ENDING));
             (free, Record::new(project, id))
@@ -399,6 +504,33 @@ pub fn append_file(folder: &Path, project: &Project, id: &str, mut entry: Entry,
 mod tests {
     use super::*;
 
+    /// The video is moved, but the history would not list it: that is told, not lost.
+    #[test]
+    fn a_moved_video_that_cannot_be_marked_is_reported() {
+        let main = std::env::temp_dir().join(format!("wipper-mark-{:016x}", crate::new_id()));
+        let old = main.join("Song").join(FOLDER);
+        std::fs::create_dir_all(main.join("Song/.wipper")).unwrap();
+        std::fs::write(main.join("Song/.wipper/project.json"), "{}").unwrap();
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("a.mp4"), "video").unwrap();
+        let entry = Entry {
+            kind: "export".into(),
+            file: "a.mp4".into(),
+            ..Entry::default()
+        };
+        append(&old, &Project::new("Song"), "t", entry).unwrap();
+        let videos = exports_dir(&data_dir(&main)).to_path_buf();
+        std::fs::create_dir_all(&videos).unwrap();
+        // A file where the folder of the marks goes.
+        std::fs::write(videos.join(".wipper"), "").unwrap();
+
+        let told = tidy(&main);
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(told[0].1.to_string().contains("not marked"), "{told:?}");
+        assert!(videos.join("a.mp4").is_file());
+        std::fs::remove_dir_all(main).unwrap();
+    }
+
     #[test]
     fn times_are_written_in_utc() {
         assert_eq!(utc(0), "1970-01-01T00:00:00.000Z");
@@ -408,24 +540,55 @@ mod tests {
 
     #[test]
     fn a_day_begins_at_the_first_stop_after_midnight() {
-        assert_eq!([540, 0, -210, 345].map(zone), ["UTC+9", "UTC", "UTC-3:30", "UTC+5:45"]);
+        assert_eq!(
+            [540, 0, -210, 345].map(zone),
+            ["UTC+9", "UTC", "UTC-3:30", "UTC+5:45"]
+        );
         // Hours after a midnight in Japan.
         let midnight = 1_798_038_000_000u64;
         assert_eq!(local(midnight, 540), "2026-12-24T00:00:00.000Z");
         let of = |hours: &[(f64, f64)]| {
             let ms = |h: f64| midnight + (h * 3_600_000.0) as u64;
-            let list: Vec<Entry> = hours.iter().map(|(a, b)| Entry { started_ms: ms(*a), ended_ms: ms(*b), utc_offset_minutes: 540, ..Entry::default() }).collect();
-            days(&list.iter().collect::<Vec<_>>()).into_iter().map(|d| (d.at, d.day, d.date[8..].to_string())).collect::<Vec<_>>()
+            let list: Vec<Entry> = hours
+                .iter()
+                .map(|(a, b)| Entry {
+                    started_ms: ms(*a),
+                    ended_ms: ms(*b),
+                    utc_offset_minutes: 540,
+                    ..Entry::default()
+                })
+                .collect();
+            days(&list.iter().collect::<Vec<_>>())
+                .into_iter()
+                .map(|d| (d.at, d.day, d.date[8..].to_string()))
+                .collect::<Vec<_>>()
         };
         let d = |at: usize, day: usize, date: &str| (at, day, date.to_string());
         assert_eq!(of(&[]), []);
-        assert_eq!(of(&[(1.0, 2.0), (3.0, 4.0), (22.0, 23.0)]), [], "one day, however often it stopped");
-        assert_eq!(of(&[(1.0, 2.0), (30.0, 31.0), (32.0, 33.0), (80.0, 81.0)]), [d(1, 2, "25"), d(3, 3, "27")]);
+        assert_eq!(
+            of(&[(1.0, 2.0), (3.0, 4.0), (22.0, 23.0)]),
+            [],
+            "one day, however often it stopped"
+        );
+        assert_eq!(
+            of(&[(1.0, 2.0), (30.0, 31.0), (32.0, 33.0), (80.0, 81.0)]),
+            [d(1, 2, "25"), d(3, 3, "27")]
+        );
         // Through midnight: at the stop after it, once.
-        assert_eq!(of(&[(22.0, 25.0), (25.5, 26.0), (27.0, 28.0)]), [d(1, 2, "25")]);
+        assert_eq!(
+            of(&[(22.0, 25.0), (25.5, 26.0), (27.0, 28.0)]),
+            [d(1, 2, "25")]
+        );
         // A new segment without a stop is none.
-        assert_eq!(of(&[(22.0, 25.0), (25.0, 26.0), (27.0, 28.0)]), [d(2, 2, "25")]);
-        assert_eq!(of(&[(22.0, 25.0), (50.0, 51.0)]), [d(1, 3, "26")], "the day in between was worked on");
+        assert_eq!(
+            of(&[(22.0, 25.0), (25.0, 26.0), (27.0, 28.0)]),
+            [d(2, 2, "25")]
+        );
+        assert_eq!(
+            of(&[(22.0, 25.0), (50.0, 51.0)]),
+            [d(1, 3, "26")],
+            "the day in between was worked on"
+        );
     }
 
     /// Builds of 1.1.0 before its release had a folder for each project.
@@ -441,7 +604,17 @@ mod tests {
         };
         let add = |dir: &Path, project: &Project, id: &str, kind: &str, file: &str| {
             std::fs::write(dir.join(file), format!("{id} {file}")).unwrap();
-            append(dir, project, id, Entry { kind: kind.into(), file: file.into(), ..Entry::default() }).unwrap()
+            append(
+                dir,
+                project,
+                id,
+                Entry {
+                    kind: kind.into(),
+                    file: file.into(),
+                    ..Entry::default()
+                },
+            )
+            .unwrap()
         };
         let (song, other) = (Project::new("Song"), Project::new("Other"));
         let (a, b) = (old("Song"), old("Zebra"));
@@ -459,13 +632,28 @@ mod tests {
         assert_eq!(r.check(Some(&data)), []);
         assert!(data.join("2.mp4").is_file() && !a.exists());
         let video = main.join(FOLDER).join("Song_Timelapse.mp4");
-        assert!(crate::engine::FileStamp::read(video.to_str().unwrap()).unwrap().completed(&video));
+        assert!(
+            crate::engine::FileStamp::read(video.to_str().unwrap())
+                .unwrap()
+                .completed(&video)
+        );
         assert_eq!(find(&b, "t2").unwrap().1.check(Some(&b)), []);
         assert_eq!(data_dirs(&main), [data.clone(), b]);
         tidy(&main);
         // An export made now is out of the data, and in the record.
         std::fs::write(main.join(FOLDER).join("new.mp4"), "x").unwrap();
-        append_file(&data, &song, "t1", Entry { kind: "export".into(), file: "new.mp4".into(), ..Entry::default() }, &main.join(FOLDER).join("new.mp4")).unwrap();
+        append_file(
+            &data,
+            &song,
+            "t1",
+            Entry {
+                kind: "export".into(),
+                file: "new.mp4".into(),
+                ..Entry::default()
+            },
+            &main.join(FOLDER).join("new.mp4"),
+        )
+        .unwrap();
         let (_, r) = find(&data, "t1").unwrap();
         assert!(!r.entries[3].elsewhere && r.check(Some(&data)).is_empty());
         std::fs::remove_file(main.join(FOLDER).join("new.mp4")).unwrap();
@@ -482,7 +670,14 @@ mod tests {
         for n in 0..4u64 {
             let file = format!("part{n}.mp4");
             std::fs::write(dir.join(&file), format!("video {n}")).unwrap();
-            let e = Entry { kind: "segment".into(), file, started_ms: n * 10, ended_ms: n * 10 + 5, end: "closed".into(), ..Entry::default() };
+            let e = Entry {
+                kind: "segment".into(),
+                file,
+                started_ms: n * 10,
+                ended_ms: n * 10 + 5,
+                end: "closed".into(),
+                ..Entry::default()
+            };
             path = append(&dir, &project, "t1", e).unwrap();
         }
         assert_eq!(path.file_name().unwrap(), "My_ Song.wipper-timelapse.json");
@@ -490,26 +685,46 @@ mod tests {
         assert_eq!(whole.entries.len(), 4);
         assert_eq!(whole.check(Some(&dir)), []);
         // Another timelapse of the project has a record of its own.
-        let e = Entry { kind: "segment".into(), file: "part0.mp4".into(), ..Entry::default() };
+        let e = Entry {
+            kind: "segment".into(),
+            file: "part0.mp4".into(),
+            ..Entry::default()
+        };
         let other = append(&dir, &project, "t2", e).unwrap();
-        assert_eq!(other.file_name().unwrap(), "My_ Song (2).wipper-timelapse.json");
+        assert_eq!(
+            other.file_name().unwrap(),
+            "My_ Song (2).wipper-timelapse.json"
+        );
 
         // One byte of a file.
         std::fs::write(dir.join("part1.mp4"), "video X").unwrap();
-        assert_eq!(whole.check(Some(&dir)), [Trouble::Changed("part1.mp4".into())]);
+        assert_eq!(
+            whole.check(Some(&dir)),
+            [Trouble::Changed("part1.mp4".into())]
+        );
         std::fs::remove_file(dir.join("part1.mp4")).unwrap();
-        assert_eq!(whole.check(Some(&dir)), [Trouble::Missing("part1.mp4".into())]);
+        assert_eq!(
+            whole.check(Some(&dir)),
+            [Trouble::Missing("part1.mp4".into())]
+        );
         // An export saved in another folder is in the chain, and not missed in this one.
         std::fs::create_dir(dir.join("else")).unwrap();
         std::fs::write(dir.join("else/out.mp4"), "out").unwrap();
-        let e = Entry { kind: "export".into(), file: "out.mp4".into(), ..Entry::default() };
+        let e = Entry {
+            kind: "export".into(),
+            file: "out.mp4".into(),
+            ..Entry::default()
+        };
         append_file(&dir, &project, "t2", e, &dir.join("else/out.mp4")).unwrap();
         assert_eq!(find(&dir, "t2").unwrap().1.check(Some(&dir)), []);
         // Only a real stop is one: not the moment between two settings.
         assert_eq!(whole.stops(), 0);
         let mut r = whole.clone();
         r.entries[2].started_ms = r.entries[1].ended_ms + STOP_MS;
-        assert_eq!((r.stops(), stop_between(&r.entries[1], &r.entries[2])), (1, Some((15, 15 + STOP_MS))));
+        assert_eq!(
+            (r.stops(), stop_between(&r.entries[1], &r.entries[2])),
+            (1, Some((15, 15 + STOP_MS)))
+        );
         // An entry taken out, moved, or with another time; another project's chain.
         let mut r = whole.clone();
         r.entries.remove(1);
@@ -529,8 +744,14 @@ mod tests {
         assert_eq!(r.check(None), []);
         // A record cannot name a file outside its folder.
         let mut r = Record::new(&project, "t3");
-        r.push(Entry { file: "../part0.mp4".into(), ..Entry::default() });
-        assert_eq!(r.check(Some(&dir)), [Trouble::Missing("../part0.mp4".into())]);
+        r.push(Entry {
+            file: "../part0.mp4".into(),
+            ..Entry::default()
+        });
+        assert_eq!(
+            r.check(Some(&dir)),
+            [Trouble::Missing("../part0.mp4".into())]
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -21,11 +21,12 @@ pub(crate) fn holds(name: &str) -> bool {
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
     let name: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
-    // SAFETY: `name` is a live, NUL-terminated UTF-16 string; the handle is closed at once.
+    // SAFETY: `name` is a live, NUL-terminated UTF-16 string.
     let handle = unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, 0, name.as_ptr()) };
     if handle.is_null() {
         return false;
     }
+    // SAFETY: the handle just opened, used nowhere else.
     unsafe { CloseHandle(handle) };
     true
 }
@@ -34,7 +35,12 @@ pub(crate) fn holds(name: &str) -> bool {
 #[cfg(unix)]
 pub(crate) fn holds(name: &str) -> bool {
     use std::os::fd::AsRawFd;
-    let Ok(f) = std::fs::OpenOptions::new().read(true).open(crate::paths::lock(name)) else { return false };
+    let Ok(f) = std::fs::OpenOptions::new()
+        .read(true)
+        .open(crate::paths::lock(name))
+    else {
+        return false;
+    };
     // Free: no Engine (the lock is let go at once, with the file). Taken: one runs.
     // SAFETY: the descriptor belongs to `f`, which outlives the call.
     unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) != 0 }
@@ -68,7 +74,11 @@ pub fn preview_header(width: u32, height: u32, key: u64) -> [u8; PREVIEW_HEADER]
 /// (width, height, key) of a preview record.
 pub fn read_preview_header(b: &[u8]) -> Option<(u32, u32, u64)> {
     let b = b.get(..PREVIEW_HEADER)?;
-    Some((u32::from_le_bytes(b[0..4].try_into().ok()?), u32::from_le_bytes(b[4..8].try_into().ok()?), u64::from_le_bytes(b[8..16].try_into().ok()?)))
+    Some((
+        u32::from_le_bytes(b[0..4].try_into().ok()?),
+        u32::from_le_bytes(b[4..8].try_into().ok()?),
+        u64::from_le_bytes(b[8..16].try_into().ok()?),
+    ))
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
@@ -256,20 +266,31 @@ pub struct FileStamp {
 impl FileStamp {
     fn history_marker(self, path: &std::path::Path) -> Option<std::path::PathBuf> {
         let nanos = |t: std::time::SystemTime| {
-            t.duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_nanos())
+            t.duration_since(std::time::UNIX_EPOCH)
+                .ok()
+                .map(|d| d.as_nanos())
         };
         let created = self.created.and_then(nanos).unwrap_or_default();
-        let name = format!("{:x}-{:x}-{:x}-{:x}-{created:x}", self.volume, self.number, self.bytes, nanos(self.modified)?);
+        let name = format!(
+            "{:x}-{:x}-{:x}-{:x}-{created:x}",
+            self.volume,
+            self.number,
+            self.bytes,
+            nanos(self.modified)?
+        );
         Some(path.parent()?.join(".wipper").join("history").join(name))
     }
 
     pub fn remember(self, path: &std::path::Path) -> std::io::Result<()> {
-        let marker = self.history_marker(path).ok_or_else(|| std::io::Error::other("invalid history path or timestamp"))?;
+        let marker = self
+            .history_marker(path)
+            .ok_or_else(|| std::io::Error::other("invalid history path or timestamp"))?;
         std::fs::create_dir_all(&marker)
     }
 
     pub fn completed(self, path: &std::path::Path) -> bool {
-        self.history_marker(path).is_some_and(|marker| marker.is_dir())
+        self.history_marker(path)
+            .is_some_and(|marker| marker.is_dir())
     }
 
     pub fn read(path: &str) -> Option<Self> {
@@ -294,9 +315,9 @@ impl FileStamp {
             use windows_sys::Win32::Storage::FileSystem::{
                 BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
             };
-            // SAFETY: this Win32 output struct contains only integer fields. The borrowed
-            // file keeps its handle live until the call returns, and info is writable.
-            let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+            let mut info = BY_HANDLE_FILE_INFORMATION::default();
+            // SAFETY: the borrowed file keeps its handle live until the call returns, and info
+            // is writable.
             if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
                 return None;
             }
@@ -360,7 +381,13 @@ mod tests {
         // An Engine from before it.
         let old: EngineInfo = serde_json::from_str(r#"{"version":"0.3.0","pid":7}"#).unwrap();
         assert_eq!((old.pid, old.usage), (7, Usage::default()));
-        let info = EngineInfo { usage: Usage { cpu: Some(0.25), memory: Some(1 << 30) }, ..Default::default() };
+        let info = EngineInfo {
+            usage: Usage {
+                cpu: Some(0.25),
+                memory: Some(1 << 30),
+            },
+            ..Default::default()
+        };
         let json = serde_json::to_string(&info).unwrap();
         assert_eq!(serde_json::from_str::<EngineInfo>(&json).unwrap(), info);
     }
