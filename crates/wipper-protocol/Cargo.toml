@@ -1,0 +1,23 @@
+[package]
+name = "wipper-protocol"
+description = "What the Wipper plugin, the Wipper SDK and the Wipper Engine agree on: channel names, record tags and formats"
+license = "MIT"
+version = "1.1.0"
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+# The production record of a timelapse (record.rs).
+sha2 = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+# The Engine's named mutex (engine.rs), the monitors and windows (screen.rs).
+windows-sys.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+# flock for the Engine's lock (engine.rs).
+libc = "0.2"

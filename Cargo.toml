@@ -1,0 +1,45 @@
+# The Wipper SDK (this package) and what it shares with Wipper itself (crates/wipper-protocol).
+[workspace]
+resolver = "3"
+members = ["crates/wipper-protocol"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.99"
+authors = ["Ztraqto"]
+publish = false
+
+[workspace.dependencies]
+ferritron-core = { git = "https://github.com/Ztraqto/Ferritron", tag = "v2.5.0-alpha.8", default-features = false }
+wipper-protocol = { path = "crates/wipper-protocol" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+
+[package]
+name = "wipper-sdk"
+description = "The Wipper SDK: other programs record with Wipper, receive its sound and operate it (Rust and C)"
+license = "MIT"
+version = "1.1.0"
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+# wipper_sdk.dll / libwipper_sdk.dylib and a static library for C and C++ (include/wipper_sdk.h);
+# rlib for Rust programs and the tests.
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+ferritron-core = { workspace = true, features = ["megalink", "directlink"] }
+wipper-protocol.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# HiDpi: a timelapse's picture is measured in physical pixels (canvas.rs).
+windows-sys = { workspace = true, features = ["Win32_UI_HiDpi"] }
+
+[dev-dependencies]
+# tests/c_api.rs compiles tests/c/api_check.c with MSVC.
+cc = "1"
