@@ -25,9 +25,9 @@ pub const NAMESPACE: &str = "com.ztraqto.wipper";
 
 /// The version as people see it. "f1": the first fix of a release, which Cargo's version (three
 /// numbers) cannot say.
-pub const VERSION_SHOWN: &str = "1.1.0";
+pub const VERSION_SHOWN: &str = "1.1.2";
 /// The same as the update page counts it (up to four numbers): a fix like 1.0.0f1 is 1.0.0.1.
-pub const VERSION_UPDATE: &str = "1.1.0";
+pub const VERSION_UPDATE: &str = "1.1.2";
 
 /// The size of each instance's audio ring: 4 MiB is about 10.9 s of stereo `f32` at 48 kHz, so a
 /// reader that stalls (or an Engine that restarts) for a few seconds loses nothing.
