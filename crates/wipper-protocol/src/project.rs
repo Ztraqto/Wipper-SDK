@@ -140,16 +140,19 @@ fn marker(folder: &Path) -> PathBuf {
     folder.join(".wipper").join("project.json")
 }
 
-/// The folders in `main` an earlier build of 1.1.0 made for projects.
+/// The folders in `main` an earlier build of 1.1.0 made for projects, by name: not every file
+/// system lists them in an order, and of two with the same file name the first is moved.
 pub fn folders(main: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(main) else {
         return Vec::new();
     };
-    entries
+    let mut folders: Vec<PathBuf> = entries
         .flatten()
         .map(|e| e.path())
         .filter(|p| marker(p).is_file())
-        .collect()
+        .collect();
+    folders.sort();
+    folders
 }
 
 #[cfg(test)]
