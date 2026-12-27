@@ -20,7 +20,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphic
 name = "wipper-sdk"
 description = "The Wipper SDK: other programs record with Wipper, receive its sound and operate it (Rust and C)"
 license = "MIT"
-version = "1.1.0"
+version = "1.1.2"
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true

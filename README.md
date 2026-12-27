@@ -8,7 +8,7 @@ C の API (`include/wipper_sdk.h`) があります。
 
 | | |
 | --- | --- |
-| バージョン | 1.1.0 (Wipper 1.1.0 用) |
+| バージョン | 1.1.2 (Wipper 1.1.2 用。1.1.0 でも使えます) |
 | Windows | 10 / 11、x64: `wipper_sdk.dll`、`wipper_sdk.dll.lib` |
 | macOS | 13 以降、Apple シリコンと Intel: `libwipper_sdk.dylib` |
 | ライセンス | MIT。含まれる第三者のソフトは `THIRD-PARTY-NOTICES.txt` |
@@ -83,7 +83,7 @@ wipper_export_status(video, &made); /* 1 秒おきくらいに: made.state、mad
 
 ```toml
 [dependencies]
-wipper-sdk = { git = "https://github.com/Ztraqto/Wipper-SDK", tag = "v1.1.0" }
+wipper-sdk = { git = "https://github.com/Ztraqto/Wipper-SDK", tag = "v1.1.2" }
 ```
 
 ```rust

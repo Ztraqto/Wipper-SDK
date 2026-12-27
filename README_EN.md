@@ -8,7 +8,7 @@ and timelapses of the work in it. There is a Rust API (the crate `wipper-sdk`) a
 
 | | |
 | --- | --- |
-| Version | 1.1.0, for Wipper 1.1.0 |
+| Version | 1.1.2, for Wipper 1.1.2; also works with 1.1.0 |
 | Windows | 10 / 11, x64: `wipper_sdk.dll`, `wipper_sdk.dll.lib` |
 | macOS | 13 or newer, Apple silicon and Intel: `libwipper_sdk.dylib` |
 | Licence | MIT; third-party parts in `THIRD-PARTY-NOTICES.txt` |
@@ -86,7 +86,7 @@ wipper_export_status(video, &made); /* every second or so: made.state, made.prog
 
 ```toml
 [dependencies]
-wipper-sdk = { git = "https://github.com/Ztraqto/Wipper-SDK", tag = "v1.1.0" }
+wipper-sdk = { git = "https://github.com/Ztraqto/Wipper-SDK", tag = "v1.1.2" }
 ```
 
 ```rust
