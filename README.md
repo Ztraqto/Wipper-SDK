@@ -2,48 +2,48 @@
 
 [English](README_EN.md)
 
-自作のソフトから [Wipper](https://audio.ztraqto.com/p/wipper) で録画するための SDK です。ソフトのウィンドウと音、
-作業のタイムラプスを記録できます。Rust の API (クレート `wipper-sdk`) と、C・C++ や C を呼び出せる言語のための
-C の API (`include/wipper_sdk.h`) があります。
+自作のアプリから [Wipper](https://audio.ztraqto.com/p/wipper) で録画するための SDK です。アプリのウィンドウや音声、
+作業のタイムラプスを記録できます。Rust API (`wipper-sdk` クレート) と、C / C++ や C API を呼び出せる言語向けの
+C API (`include/wipper_sdk.h`) を提供しています。
 
 | | |
 | --- | --- |
-| バージョン | 1.1.2 (Engine 1.1.2 入り) |
+| バージョン | 1.1.2 (Engine 1.1.2 同梱) |
 | Windows | 10 / 11、x64: `wipper_sdk.dll`、`wipper_sdk.dll.lib`、`wipper-engine.exe` |
-| macOS | 13 以降、Apple シリコンと Intel: `libwipper_sdk.dylib`、`wipper-engine` |
-| ライセンス | ソースコードは MIT ([LICENSE](LICENSE))。`lib` のビルド済みのファイルは[利用規約](TERMS.md) (無料で再配布できます) |
+| macOS | 13 以降、Apple シリコン / Intel: `libwipper_sdk.dylib`、`wipper-engine` |
+| ライセンス | ソースコードは MIT ([LICENSE](LICENSE))。`lib` 内のビルド済みファイルは[利用規約](TERMS.md) (無料で再配布できます) |
 
 **ライブラリと Engine は [Releases](https://github.com/Ztraqto/Wipper-SDK/releases) からダウンロードしてください。** Rust から使う
-ときも、Engine はここから取ります ([Rust](#rust))。このリポジトリにあるのは SDK のソースで、Engine の実行ファイルと、
-Wipper 本体と Engine のソースは含みません。
+場合も、Engine はこちらから取得します ([Rust](#rust))。このリポジトリには SDK のソースコードのみを収録しています。
+Engine の実行ファイルや、Wipper 本体および Engine のソースコードは含まれていません。
 
-画面の取り込みとエンコードは、SDK がバックグラウンドで起動する Wipper の Engine が行います。**Engine はソフトと一緒に
-配ってください。使う人が Wipper をインストールする必要はありません** ([ソフトと一緒に配るもの](#ソフトと一緒に配るもの))。
-すべて PC の中で完結し、SDK はネットワークを使いません。
+キャプチャとエンコードは、SDK がバックグラウンドで起動する Wipper の Engine が行います。**Engine はアプリに同梱して
+配布してください。ユーザーが Wipper をインストールする必要はありません** ([アプリに同梱するファイル](#アプリに同梱するファイル))。
+処理はすべてローカルで完結し、SDK はネットワークを使用しません。
 
-> macOS 用のファイルは Windows 上でビルドと検査をしたもので、Mac の実機ではまだ動かしていません。署名はアドホックだけで
-> 公証はしていません。Windows 用のファイルは署名していません。
+> macOS 用ファイルは Windows 上でビルドおよび検証を行っており、Mac 実機での動作確認はまだ行っていません。アドホック署名のみで、
+> 公証は行っていません。Windows 用ファイルは未署名です。
 
 ## できること
 
-| 機能 | C の関数 |
+| 機能 | C 関数 |
 | --- | --- |
-| ソフトの録画 (ウィンドウ・モニター・範囲、ソフトの音か PC の音) | `wipper_recorder_*`、`wipper_audio_sender_*` |
-| ソフトでの作業のタイムラプス (何回かに分けた作業でも 1 本) | `wipper_recorder_start_timelapse`、`..._stop_timelapse`、`..._timelapse_status` |
-| タイムラプスの一覧・照合・1 本の動画への書き出し | `wipper_timelapses`、`wipper_timelapse_check`、`wipper_timelapse_export`、`wipper_export_*` |
-| Wipper の音を受け取る (Wipper プラグインか、SDK で録画するほかのソフトから) | `wipper_instances`、`wipper_receiver_*` |
-| DAW から、中の Wipper プラグインを操作 (Wipper のインストールが必要) | `wipper_host_*` |
-| Engine を先に起動しておく | `wipper_engine_start`、`wipper_engine_running` |
+| アプリの録画 (ウィンドウ・モニター・指定範囲、アプリ音声またはシステム音声) | `wipper_recorder_*`、`wipper_audio_sender_*` |
+| アプリ上の作業のタイムラプス記録 (複数セッションにまたがる作業も 1 本に記録) | `wipper_recorder_start_timelapse`、`..._stop_timelapse`、`..._timelapse_status` |
+| タイムラプスの一覧取得・照合・1 本の動画への書き出し | `wipper_timelapses`、`wipper_timelapse_check`、`wipper_timelapse_export`、`wipper_export_*` |
+| Wipper 音声の受信 (Wipper プラグイン、または SDK で録画中の他アプリから) | `wipper_instances`、`wipper_receiver_*` |
+| DAW 内の Wipper プラグイン操作 (Wipper のインストールが必要) | `wipper_host_*` |
+| Engine の事前起動 | `wipper_engine_start`、`wipper_engine_running` |
 
-## ソフトと一緒に配るもの
+## アプリに同梱するファイル
 
-ダウンロードした zip の中の、次のファイルをソフトに入れてください。
+ダウンロードした zip に含まれる次のファイルを、アプリに同梱してください。
 
-| ファイル | 置き場所 |
+| ファイル | 配置場所 |
 | --- | --- |
-| `lib` の SDK のライブラリ (`wipper_sdk.dll` / `libwipper_sdk.dylib`)。Rust では不要 | ソフトの隣 / `Contents/Frameworks` |
-| `lib` の Engine (`wipper-engine.exe` / `wipper-engine`) | SDK のライブラリかソフトの隣 |
-| `THIRD-PARTY-NOTICES.txt`、`ENGINE-THIRD-PARTY-NOTICES.txt` (Rust では `LICENSE` も) | ソフトのライセンス表示 |
+| `lib` 内の SDK ライブラリ (`wipper_sdk.dll` / `libwipper_sdk.dylib`) ※Rust では不要 | 実行ファイルと同じフォルダー / `Contents/Frameworks` |
+| `lib` 内の Engine (`wipper-engine.exe` / `wipper-engine`) | SDK ライブラリまたは実行ファイルと同じフォルダー |
+| `THIRD-PARTY-NOTICES.txt`、`ENGINE-THIRD-PARTY-NOTICES.txt` (Rust では `LICENSE` も) | アプリのライセンス表示と併せて配置 |
 
 ```text
 Windows                          macOS
@@ -53,71 +53,71 @@ My App\                          My App.app/Contents/
   wipper-engine.exe                Frameworks/libwipper_sdk.dylib
 ```
 
-**ソフトに入れた Wipper SDK のバージョンを、使う人が見つけられる場所に書いてください** ([利用規約](TERMS.md)の条件です)。
-バージョン情報の画面、説明書、製品ページなど、どこか 1 か所でかまいません。
+**アプリに同梱した Wipper SDK のバージョンを、ユーザーが見つけられる場所に明記してください** ([利用規約](TERMS.md)の条件です)。
+バージョン情報画面、マニュアル、製品ページなど、いずれか 1 か所でかまいません。
 
 ```text
 この製品は Wipper SDK 1.1.2 を使用しています。
 ```
 
-- Engine は、SDK のライブラリの隣、ソフトの隣の順に探します。macOS のバンドルの中では、`Contents` の `MacOS`・`Helpers`・
-  `Frameworks` のどこに置いてもかまいません。今いるフォルダーや `PATH` は探しません。
-- **使う人が Wipper をインストールしているとき**は、ソフトの Engine とインストールされた Engine の新しいほうを起動します。同じ
-  バージョンのときと、インストールされた Engine に必要な Visual C++ のランタイムが PC にないときは、ソフトのほうです。録画用の Engine は
-  同時に 1 つだけ動き、すべてのソフトと Wipper が一緒に使います (タイムラプス用の Engine は別のプロセスで、これも 1 つだけです)。
-  もう動いているときは、バージョンが違ってもそれを使います。
-- **Windows**: どちらのファイルにも C のランタイムが入っているので、Visual C++ の再頒布可能パッケージは要りません。Engine は Wipper 1.1.2 の
-  ソースから、ランタイムを含めて SDK 用にビルドしたものです。Wipper 1.1.2 のインストーラーに入っている Engine とは SHA-256 が違います。
+- Engine は、SDK ライブラリと同じフォルダー、実行ファイルと同じフォルダーの順に検索します。macOS のアプリバンドル内では、
+  `Contents` 以下の `MacOS`・`Helpers`・`Frameworks` のいずれに配置してもかまいません。カレントディレクトリや `PATH` は検索しません。
+- **ユーザーが Wipper をインストールしている場合**は、アプリ同梱の Engine とインストール済みの Engine のうち、新しいバージョンが
+  起動します。両者が同じバージョンの場合や、インストール済みの Engine に必要な Visual C++ ランタイムが PC にない場合は、
+  アプリ同梱の Engine が使われます。録画用 Engine は同時に 1 つだけ起動し、すべてのアプリと Wipper で共有されます
+  (タイムラプス用 Engine は別プロセスで、こちらも同時に 1 つだけです)。すでに起動している場合は、バージョンが異なっていてもそのプロセスを使用します。
+- **Windows**: どちらのファイルにも C ランタイムが組み込まれているため、Visual C++ 再頒布可能パッケージは不要です。Engine は Wipper 1.1.2 の
+  ソースコードから、ランタイムを含めて SDK 用にビルドしたものです。Wipper 1.1.2 のインストーラーに含まれる Engine とは SHA-256 が異なります。
   Windows の N エディションでは、Media Feature Pack が必要です。
-- **Windows**: どちらのファイルも署名していません。ソフトと一緒に署名できます。
-- **macOS**: Engine と SDK のライブラリに、ソフトと同じ Developer ID で署名してから (Hardened Runtime を有効に)、ソフト全体を
-  署名・公証してください。Engine には実行権限が必要です (`chmod +x`)。
-- **macOS の画面収録の許可**は、Engine ではなく、Engine を起動したソフトに対してシステムがユーザーに尋ねます。許可したあと、ソフトの
-  再起動が必要なことがあります。マイクも録るときは、ソフトの `Info.plist` に `NSMicrophoneUsageDescription` を入れ、
-  ソフトと Engine の署名に `com.apple.security.device.audio-input` を付けてください。
+- **Windows**: どちらのファイルも未署名です。アプリと一緒に署名できます。
+- **macOS**: Engine と SDK ライブラリにアプリと同じ Developer ID で署名したうえで (Hardened Runtime を有効にしてください)、
+  アプリ全体を署名・公証してください。Engine には実行権限が必要です (`chmod +x`)。
+- **macOS の画面収録の許可**: 許可の対象は Engine ではなく、Engine を起動したアプリです。許可を求める画面はシステムが表示します。許可後、アプリの
+  再起動が必要になる場合があります。マイク音声も録音する場合は、アプリの `Info.plist` に `NSMicrophoneUsageDescription` を追加し、
+  アプリと Engine の署名に `com.apple.security.device.audio-input` を付与してください。
 
 ## Engine の更新
 
-SDK は、ソフトの Engine とインストールされた Wipper の Engine のうち、いちばん新しいものを起動します。ソフトを作り直さなくても、
-使う人が次のどちらかで Engine を新しくできます。
+SDK は、アプリ同梱の Engine とインストール済みの Wipper の Engine のうち、最も新しいバージョンを起動します。アプリを更新しなくても、
+ユーザーは次のいずれかの方法で Engine を更新できます。
 
-- **Wipper をインストールするか、アップデートする** (Windows・macOS): 次に Engine が起動するときから、新しいほうが使われます。
-- **ソフトの Engine を置き換える** (Windows):
-  1. Engine を使うソフト (Wipper を入れた DAW も) をすべて終了し、数秒待ちます。タスク マネージャーに `wipper-engine.exe` が
-     残っていないことを確かめます。
-  2. [Releases](https://github.com/Ztraqto/Wipper-SDK/releases) の新しい zip の `lib` にある `wipper-engine.exe` を、ソフトの
-     フォルダーの同じ名前のファイルに上書きします。`Program Files` の中では管理者の権限が必要です。
+- **Wipper をインストールまたはアップデートする** (Windows / macOS): 次回の Engine 起動時から、新しいバージョンが使用されます。
+- **アプリ同梱の Engine を置き換える** (Windows):
+  1. Engine を使用するアプリ (Wipper を使用している DAW を含む) をすべて終了し、数秒待ちます。タスク マネージャーに `wipper-engine.exe` が
+     残っていないことを確認してください。
+  2. [Releases](https://github.com/Ztraqto/Wipper-SDK/releases) の新しい zip の `lib` にある `wipper-engine.exe` で、アプリの
+     フォルダー内の同名ファイルを上書きします。`Program Files` 配下では管理者権限が必要です。
 
-macOS では、署名された `.app` の中のファイルを置き換えると署名が壊れます。Wipper をインストールするか、開発者がソフトを
+macOS では、署名済みの `.app` 内のファイルを置き換えると署名が破損します。Wipper をインストールするか、開発者がアプリを
 アップデートしてください。
 
-開発者の方へ: `wipper_recorder_set_engine_path` などで Engine の場所を指定するか、環境変数 `WIPPER_ENGINE` を設定すると、いちばん
-新しい Engine を選ぶ動作は行われません。配布するソフトでは、どちらも指定しないでください。
+開発者向け: `wipper_recorder_set_engine_path` などで Engine のパスを指定するか、環境変数 `WIPPER_ENGINE` を設定すると、最新の
+Engine を自動選択する動作が無効になります。配布するアプリでは、どちらも指定しないでください。
 
 ## 録画
 
 ```c
 WipperRecorder* recorder = wipper_recorder_new("My App");
 wipper_recorder_set_target(recorder, WIPPER_TARGET_OWN_WINDOW, 0, 0, NULL); /* 既定 */
-wipper_recorder_set_audio_source(recorder, WIPPER_AUDIO_SYSTEM);            /* 自分の音を送ることもできる */
+wipper_recorder_set_audio_source(recorder, WIPPER_AUDIO_SYSTEM);            /* アプリ自身の音声も送信可能 */
 
 wipper_recorder_start(recorder, NULL);   /* すぐに戻る */
 WipperStatus status = {sizeof status};
-wipper_recorder_status(recorder, &status); /* STARTING のあと RECORDING。失敗の理由は status.error */
+wipper_recorder_status(recorder, &status); /* STARTING のあと RECORDING。失敗理由は status.error */
 
-wipper_recorder_stop(recorder);          /* 保存が終わると status.file が動画のパス */
+wipper_recorder_stop(recorder);          /* 保存完了後、status.file に動画パスが入る */
 wipper_recorder_free(recorder);
 ```
 
-- 関数は `WIPPER_OK` か負の `WIPPER_ERROR_*` を返します。理由は `wipper_last_error()` でわかります。
-- 開始・停止・一時停止・再開は非同期です。結果は `wipper_recorder_status` で確かめてください。操作はレコーダーごとに 1 つずつ、
-  録画は PC で同時に 1 本です。
-- `WipperQuality` や保存先で 0 か NULL にした項目は、ユーザーの Wipper の設定に従います。SDK はユーザーの設定を変えません。
-- ソフト自身の音を録るには `wipper_audio_sender_new` を作り、オーディオスレッドから `wipper_audio_sender_write` を呼びます。
-  この関数は待たず、メモリも確保しません。ほかの関数はオーディオスレッドから呼ばないでください。
-- macOS では、ソフトに画面収録を許可するかをシステムがユーザーに尋ねます。
+- 各関数は `WIPPER_OK` または負の `WIPPER_ERROR_*` を返します。エラーの詳細は `wipper_last_error()` で取得できます。
+- 開始・停止・一時停止・再開は非同期で実行されます。結果は `wipper_recorder_status` で確認してください。同時に実行できる操作は
+  レコーダーごとに 1 つまで、録画は PC 全体で同時に 1 本までです。
+- `WipperQuality` や出力先フォルダーで 0 または NULL を指定した項目には、ユーザーの Wipper 設定が使われます。SDK がユーザーの設定を変更することはありません。
+- アプリ自身の音声を録音するには、`wipper_audio_sender_new` で送信側を作成し、オーディオスレッドから `wipper_audio_sender_write` を
+  呼び出します。この関数はブロックせず、メモリ確保も行いません。これ以外の関数はオーディオスレッドから呼び出さないでください。
+- macOS では、システムがユーザーにアプリへの画面収録の許可を求めます。
 
-全体の例は [examples/record.c](examples/record.c) にあります。
+全体のサンプルは [examples/record.c](examples/record.c) にあります。
 
 ## タイムラプス
 
@@ -125,20 +125,22 @@ wipper_recorder_free(recorder);
 WipperTimelapse lapse = {sizeof lapse};
 lapse.id = "5f0c1f0e-6f7e-4b1c-9f59-3a1f0f0c2b7d"; /* ドキュメントと一緒に保存しておく */
 lapse.name = "My Song";
-lapse.mode = WIPPER_TIMELAPSE_FAST;                /* 音つきの等倍は _FULL */
+lapse.mode = WIPPER_TIMELAPSE_FAST;                /* 音声付きの等倍は _FULL */
 wipper_recorder_start_timelapse(recorder, &lapse);
 
 WipperExportOptions options = {sizeof options};
 options.id = lapse.id;
 WipperExport* video = wipper_timelapse_export(&options);
 WipperExportStatus made = {sizeof made};
-wipper_export_status(video, &made); /* 1 秒おきくらいに: made.state、made.progress、made.file */
+wipper_export_status(video, &made); /* 1 秒ごとを目安に確認: made.state、made.progress、made.file */
 ```
 
-- 次に起動したときも同じ `id` を渡すと、同じタイムラプスの続きになります。書き出しは全体を 1 本の動画にし、記録中でもできます。
-- 記録するのは、ソフト (とそれが起動したソフト) が手前にある間だけです。早送りのものは、画面が変わらない間も待ちます。
-- 記録できるタイムラプスは PC で同時に 1 つで、先に頼まれたものです。ほかは待ちます (`WIPPER_TIMELAPSE_OTHER`)。
-- 通常の録画と同時に使えます。
+- 次回以降のセッションで同じ `id` を指定すると、そのタイムラプスの続きとして記録されます。書き出しを行うと全体が 1 本の動画にまとまり、
+  記録中でも実行できます。
+- 記録されるのは、アプリ (またはそのアプリから起動されたアプリ) が前面にある間だけです。高速モード (`WIPPER_TIMELAPSE_FAST`) では、
+  画面に変化がない間も記録が止まります。
+- PC 全体で同時に記録できるタイムラプスは、先に要求された 1 つだけです。それ以外は待機状態になります (`WIPPER_TIMELAPSE_OTHER`)。
+- 通常の録画と併用できます。
 
 ## Rust
 
@@ -154,40 +156,40 @@ let recorder = Recorder::new("My App")?;
 recorder.set_audio_source(AudioSource::System);
 recorder.start()?;                 // すぐに戻る
 let status = recorder.status();    // state、file、error
-recorder.stop()?;                  // 保存が終わると status.file が動画のパス
+recorder.stop()?;                  // 保存完了後、status.file に動画パスが入る
 
 recorder.start_timelapse(&Timelapse { id: "my-song-1".into(), ..Default::default() })?;
 ```
 
-- C の API でできることはすべてできます: `Recorder`、`AudioSender`、`timelapse`、`receiver`、`Host`、`engine`。説明はソースの中に
-  あります (英語): `cargo doc --open -p wipper-sdk`。
-- Engine は [Releases](https://github.com/Ztraqto/Wipper-SDK/releases) の zip の `lib` から取り、ビルドしたソフトの隣 (開発中は `target/debug`) に
-  置いてください。開発中は、環境変数 `WIPPER_ENGINE` で場所を指定することもできます。
-- Rust 1.99 以降が必要です。crates.io にはありません。共有メモリには、公開されている
-  [Ferritron](https://github.com/Ztraqto/Ferritron) (Apache-2.0) を使います。
-- `crates/wipper-protocol` は SDK と Wipper の間の取り決めです。Wipper に合わせて変わるので、直接は使わず `wipper-sdk` を使ってください。
-- 全体の例は [examples/record.rs](examples/record.rs) にあります: `cargo run --example record` (Engine は `target/debug/examples` に置きます)。
+- C API の機能はすべて利用できます (`Recorder`、`AudioSender`、`timelapse`、`receiver`、`Host`、`engine`)。ドキュメントは
+  ソースコード内にあります (英語): `cargo doc --open -p wipper-sdk`。
+- Engine は [Releases](https://github.com/Ztraqto/Wipper-SDK/releases) の zip の `lib` から取得し、ビルドした実行ファイルと同じフォルダー
+  (開発中は `target/debug`) に配置してください。開発中は、環境変数 `WIPPER_ENGINE` でパスを指定することもできます。
+- Rust 1.99 以降が必要です。crates.io には公開されていません。共有メモリには、公開されている
+  [Ferritron](https://github.com/Ztraqto/Ferritron) (Apache-2.0) を使用しています。
+- `crates/wipper-protocol` は SDK と Wipper 間のプロトコル定義です。Wipper 本体の変更に合わせて変わるため、直接は使わず `wipper-sdk` を使用してください。
+- 全体のサンプルは [examples/record.rs](examples/record.rs) にあります: `cargo run --example record` (Engine は `target/debug/examples` に配置してください)。
 
 ## DAW
 
-ここだけは、使う人の PC に Wipper プラグインが必要です。`wipper_host_register` のあと、DAW の中の Wipper プラグインは DAW が
-指定したウィンドウを録画し、`wipper_host_send` で操作できます。
-タイムラプスの操作 (`WIPPER_ACTION_TIMELAPSE_*`) には Wipper **1.1.2 以降**が必要です。それより前の Wipper では無視されます。
+この機能のみ、ユーザーの PC に Wipper プラグインがインストールされている必要があります。`wipper_host_register` を呼び出すと、
+DAW 内の Wipper プラグインが DAW の指定したウィンドウを録画するようになります。また、`wipper_host_send` でプラグインを操作できます。
+タイムラプス操作 (`WIPPER_ACTION_TIMELAPSE_*`) には Wipper **1.1.2 以降**が必要です。それより古いバージョンでは無視されます。
 
-## C のプログラムのビルド
+## C プログラムのビルド
 
-Windows (MSVC)。`lib` の `wipper_sdk.dll` と `wipper-engine.exe` を、できたソフトと同じフォルダーに置きます。
+Windows (MSVC) の場合、`lib` 内の `wipper_sdk.dll` と `wipper-engine.exe` を、ビルドした実行ファイルと同じフォルダーに配置します。
 
 ```bat
 cl /utf-8 /I include examples\record.c lib\wipper_sdk.dll.lib
 ```
 
-macOS。ライブラリはソフトの `Contents/Frameworks` に、Engine は `Contents/Helpers` に入れます。
+macOS の場合、ライブラリはアプリの `Contents/Frameworks` に、Engine は `Contents/Helpers` に配置します。
 
 ```sh
 clang -I include examples/record.c lib/libwipper_sdk.dylib -Wl,-rpath,@executable_path/../Frameworks -o record
 ```
 
-バンドルにせずサンプルを試すときは、代わりに `-Wl,-rpath,@executable_path/lib` を使ってください (`lib` にはどちらも入っています)。
+バンドル化せずにサンプルを試す場合は、代わりに `-Wl,-rpath,@executable_path/lib` を指定してください (`lib` には両方のファイルが入っています)。
 
-ライブラリ自体をビルドするには: `cargo rustc --release --lib --crate-type cdylib`。
+ライブラリ自体をビルドする場合は、`cargo rustc --release --lib --crate-type cdylib` を実行します。
