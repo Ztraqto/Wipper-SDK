@@ -321,7 +321,7 @@ impl Recorder {
         lock(&self.shared.config).file_name = name.trim().to_string();
     }
 
-    /// The Engine to start when none runs; None = the installed one ([`engine::find`]).
+    /// The Engine to start when none runs; None = the shipped or the installed one ([`engine::find`]).
     pub fn set_engine_path(&self, path: Option<PathBuf>) {
         lock(&self.shared.config).engine = path;
     }

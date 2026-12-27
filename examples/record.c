@@ -1,4 +1,6 @@
-/* Records the main monitor and the computer's sound for ten seconds with the installed Wipper.
+/* Records the main monitor and the computer's sound for ten seconds.
+ *
+ * Beside the built program: the SDK's library and wipper-engine, both from the package's lib folder.
  *
  * SPDX-License-Identifier: MIT
  */

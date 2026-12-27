@@ -1,7 +1,8 @@
 /* The Wipper SDK: other programs record with Wipper, receive its sound and operate it.
  *
  * Link wipper_sdk.dll (Windows, import library wipper_sdk.dll.lib) or libwipper_sdk.dylib
- * (macOS). Wipper itself (its Engine) must be installed on the user's computer.
+ * (macOS). The program ships the Engine of the SDK's release package (wipper-engine) beside the
+ * library or beside itself; Wipper itself need not be installed.
  *
  * - Record: a WipperRecorder makes the program a Wipper source. It records the program's own
  *   window by default, sends the program's sound with a WipperAudioSender (or records what the
@@ -40,7 +41,7 @@ extern "C" {
 #define WIPPER_ERROR_BUSY (-2)
 /* No recording to stop, pause or resume; no such Wipper instance or timelapse. */
 #define WIPPER_ERROR_NOT_FOUND (-3)
-/* The Engine is not installed or could not be started. */
+/* The Engine was not found or could not be started. */
 #define WIPPER_ERROR_ENGINE (-4)
 /* The recording settings cannot be recorded (codec, container, size). */
 #define WIPPER_ERROR_SETTINGS (-5)
@@ -56,7 +57,8 @@ const char* wipper_last_error(void);
 /* 1 when an Engine runs in the user's session. */
 int32_t wipper_engine_running(void);
 /* Starts the Engine as a background child process (no window), unless one runs. `path`: NULL =
-   the installed one. `pid` (may be NULL) receives its process id, 0 when one ran already.
+   the newest of the shipped one (beside this library or the program) and the installed Wipper's.
+   `pid` (may be NULL) receives its process id, 0 when one ran already.
    A recorder does this by itself; call it to have the Engine ready earlier. */
 int32_t wipper_engine_start(const char* path, uint32_t* pid);
 
@@ -101,7 +103,7 @@ int32_t wipper_recorder_set_quality(WipperRecorder* recorder, const WipperQualit
 
 /* `dir`: NULL = the user's Wipper folder. `file_name`: NULL or "" = the program's name. */
 int32_t wipper_recorder_set_output(WipperRecorder* recorder, const char* dir, const char* file_name);
-/* The Engine to start when none runs: NULL = the installed one. */
+/* The Engine to start when none runs: NULL = as wipper_engine_start finds it. */
 int32_t wipper_recorder_set_engine_path(WipperRecorder* recorder, const char* path);
 
 /* Starts a recording; `take` (may be NULL) receives its id. The status tells when it records,
@@ -139,7 +141,7 @@ WipperAudioSender* wipper_audio_sender_new(WipperRecorder* recorder, double samp
 int32_t wipper_audio_sender_write(WipperAudioSender* sender, const float* const* channels, uint32_t frames);
 void wipper_audio_sender_free(WipperAudioSender* sender);
 
-/* ---- Timelapses (SDK version 2; needs Wipper 1.1.0) -------------------------------------
+/* ---- Timelapses (SDK version 2) ---------------------------------------------------------
 
    The work in the program as a silent fast video or in full length with sound, over as many
    sessions as it takes, beside the recordings above. It is recorded only while the program (or
@@ -239,7 +241,7 @@ typedef struct WipperExportOptions {
     const char* dir;    /* as for wipper_timelapses */
     const char* file;   /* the MP4 to write (a number is added when it is there); NULL = one named
                            after the timelapse in the Timelapse folder */
-    const char* engine; /* the Engine to start when none runs; NULL = the installed one */
+    const char* engine; /* the Engine to start when none runs; NULL = as wipper_engine_start finds it */
     int32_t quality;    /* WIPPER_EXPORT_STANDARD ..., of what `speed` encodes */
     int32_t silent;     /* 1: without sound */
     int32_t skip_idle;  /* 1: without the time nobody worked in the program */

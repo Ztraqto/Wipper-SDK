@@ -556,7 +556,7 @@ pub struct ExportOptions {
     /// The file to write; None = one named after the timelapse in the `Timelapse` folder. The name
     /// gets a number when it is taken, and always ends in `.mp4`.
     pub file: Option<PathBuf>,
-    /// The Engine to start when none runs; None = the installed one.
+    /// The Engine to start when none runs; None = the shipped or the installed one ([`engine::find`]).
     pub engine: Option<PathBuf>,
 }
 

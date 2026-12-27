@@ -7,10 +7,12 @@
 //! - **Timelapse** ([`timelapse`]): a recorder also records a timelapse of the work in the program
 //!   over many sessions ([`Recorder::start_timelapse`]); every timelapse on the computer can be
 //!   listed, checked against its production record and exported as one video.
-//! - **Engine** ([`engine`]): the Engine can run as a background child process of the program,
-//!   without a window; it quits by itself a few seconds after the last [`Recorder`] is gone.
-//! - **Receive** ([`receiver`]): the sound of every live Wipper instance (in a DAW or another
-//!   program), as planar `f32` blocks with their sample positions.
+//! - **Engine** ([`engine`]): the Engine runs as a background child process of the program,
+//!   without a window; it quits by itself a few seconds after the last [`Recorder`] is gone. The
+//!   program ships it: `wipper-engine` from the SDK's release package goes beside the program
+//!   ([`engine::find`]). Wipper itself need not be installed for what a [`Recorder`] does.
+//! - **Receive** ([`receiver`]): the sound of every live Wipper instance (the Wipper plugin in a
+//!   DAW, or another program's recorder), as planar `f32` blocks with their sample positions.
 //! - **Host** ([`Host`]): a DAW registers itself, so the Wipper plugin it hosts records its main
 //!   window and its own buttons can operate those Wipper instances, their timelapse too.
 //!

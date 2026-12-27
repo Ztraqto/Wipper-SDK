@@ -368,7 +368,7 @@ pub unsafe extern "C" fn wipper_recorder_set_output(
     })
 }
 
-/// `path` null: the installed Engine.
+/// `path` null: the shipped or the installed Engine, the newest one.
 /// # Safety
 /// `recorder` is a live recorder; `path` is null or a string.
 #[unsafe(no_mangle)]

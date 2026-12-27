@@ -1,4 +1,6 @@
-//! Records the main monitor and the computer's sound for ten seconds with the installed Wipper.
+//! Records the main monitor and the computer's sound for ten seconds. `wipper-engine` of the SDK's
+//! release package goes beside the built example (`target/debug/examples`), or `WIPPER_ENGINE` names it;
+//! an installed Wipper will do too.
 
 use std::thread::sleep;
 use std::time::Duration;
