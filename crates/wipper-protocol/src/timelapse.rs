@@ -150,6 +150,8 @@ pub mod end {
 pub struct State {
     /// When it was written (ms since 1970).
     pub at_ms: u64,
+    /// The Engine's process that wrote it (0: an Engine before 1.1.3).
+    pub pid: u32,
     /// The instance, the project and the timelapse it is about.
     pub key: u64,
     pub project: String,
@@ -170,6 +172,19 @@ pub struct State {
     pub idle_ms: u64,
     /// The exports that run or just ended.
     pub exports: Vec<Export>,
+}
+
+impl State {
+    /// Whether it still holds: written within `within_ms`, or its Engine lives, which writes one
+    /// every second but on a busy drive waits for it.
+    pub fn holds(&self, within_ms: u64) -> bool {
+        self.holds_with(within_ms, running)
+    }
+
+    fn holds_with(&self, within_ms: u64, engine_runs: impl FnOnce() -> bool) -> bool {
+        now_ms().abs_diff(self.at_ms) < within_ms
+            || (self.pid != 0 && engine_runs() && crate::engine::process_alive(self.pid))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -426,9 +441,9 @@ pub fn write_state(state: &State) -> io::Result<()> {
     write_json(&state_path(), state)
 }
 
-/// The state, when the Engine wrote it in the last seconds.
+/// What the Engine does now: the state it wrote last, while it [holds](State::holds).
 pub fn read_state() -> Option<State> {
-    last_state().filter(|s| now_ms().abs_diff(s.at_ms) < 4_000)
+    last_state().filter(|s| s.holds(4_000))
 }
 
 /// The state the Engine wrote last, however long ago: what an export came to stays in it when the
@@ -455,6 +470,26 @@ pub fn same_segment(old: &Request, new: &Request) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A state the drive kept late still tells what the Engine does; one of an Engine that is gone
+    /// does not, nor one of an Engine before 1.1.3, which does not say who wrote it.
+    #[test]
+    fn a_late_state_holds_while_its_engine_lives() {
+        let state = |age: u64, pid| State {
+            at_ms: now_ms() - age,
+            pid,
+            ..State::default()
+        };
+        let me = std::process::id();
+        let holds = |engine_runs: bool| {
+            [state(0, 0), state(9_000, me), state(9_000, 0)]
+                .map(|s| s.holds_with(4_000, || engine_runs))
+        };
+        assert_eq!(holds(false), [true, false, false]);
+        assert_eq!(holds(true), [true, true, false]);
+        // Another Engine than the one that wrote it: no process has this id.
+        assert!(!state(9_000, u32::MAX - 1).holds_with(4_000, || true));
+    }
 
     #[test]
     fn a_segment_goes_on_through_what_follows_the_windows_but_not_a_new_name() {

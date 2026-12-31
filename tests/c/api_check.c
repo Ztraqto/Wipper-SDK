@@ -11,6 +11,14 @@
 
 static int failures = 0;
 
+/* WipperQuality as a program compiled with an earlier header (SDK version 2) has it. */
+typedef struct Quality2 {
+    uint32_t struct_size, max_width, max_height, fps, quality, max_kbps;
+    const char *video_codec, *container, *audio_codec;
+    uint32_t audio_kbps, audio_sample_rate;
+    int32_t cursor;
+} Quality2;
+
 #define CHECK(condition)                                                              \
     do {                                                                              \
         if (!(condition)) {                                                           \
@@ -39,7 +47,36 @@ int main(void) {
     quality.fps = 60;
     quality.audio_codec = "wav";
     CHECK(wipper_recorder_set_quality(recorder, &quality) == WIPPER_OK);
+    quality.keyframe_seconds = 2;
+    quality.constant_rate = WIPPER_CONSTANT_RATE_ON;
+    CHECK(wipper_recorder_set_quality(recorder, &quality) == WIPPER_OK);
+    quality.constant_rate = WIPPER_CONSTANT_RATE_OFF;
+    CHECK(wipper_recorder_set_quality(recorder, &quality) == WIPPER_OK);
+    quality.constant_rate = 3;
+    CHECK(wipper_recorder_set_quality(recorder, &quality) == WIPPER_ERROR_INVALID_ARGUMENT);
     CHECK(wipper_recorder_stop(recorder) == WIPPER_ERROR_NOT_FOUND);
+
+    /* What follows the smaller structure is not read: these bytes would be a wrong constant_rate. */
+    struct {
+        Quality2 quality;
+        unsigned char after[64];
+    } earlier;
+    memset(&earlier, 0x7f, sizeof earlier);
+    earlier.quality.struct_size = sizeof earlier.quality;
+    earlier.quality.max_width = earlier.quality.max_height = earlier.quality.fps = 0;
+    earlier.quality.quality = earlier.quality.max_kbps = 0;
+    earlier.quality.video_codec = earlier.quality.container = NULL;
+    earlier.quality.audio_codec = "wav";
+    earlier.quality.audio_kbps = earlier.quality.audio_sample_rate = 0;
+    earlier.quality.cursor = -1;
+    CHECK(sizeof(Quality2) < sizeof(WipperQuality));
+    CHECK(wipper_recorder_set_quality(recorder, (const WipperQuality*)&earlier.quality) == WIPPER_OK);
+
+    /* Neither a picture nor sound. */
+    CHECK(wipper_recorder_set_audio_source(recorder, 99) == WIPPER_ERROR_INVALID_ARGUMENT);
+    CHECK(wipper_recorder_set_audio_source(recorder, WIPPER_AUDIO_NONE) == WIPPER_OK);
+    CHECK(wipper_recorder_start(recorder, NULL) == WIPPER_ERROR_SETTINGS);
+    CHECK(wipper_recorder_set_audio_source(recorder, WIPPER_AUDIO_PROGRAM) == WIPPER_OK);
 
     WipperStatus status;
     memset(&status, 0x7f, sizeof status);

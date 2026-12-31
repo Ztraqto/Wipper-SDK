@@ -21,6 +21,15 @@ pub fn gif_output(video: &Video, audio: &Audio, encoder: &str) -> bool {
     video.container == "gif" && audio.codec != "wav" && encoder != "ffmpeg"
 }
 
+/// `Audio::source` of a recording of the picture alone (since 1.1.3): the file has no sound track.
+/// An Engine before 1.1.3 takes it for "plugin".
+pub const NO_SOUND: &str = "none";
+
+/// Whether the picture alone is recorded, whatever the other sound settings say.
+pub fn no_sound(audio: &Audio) -> bool {
+    audio.source == NO_SOUND
+}
+
 /// The SDK supplies H.264 regardless of the selected native codec.
 pub fn sdk_incompatible(video: &Video, audio: &Audio, encoder: &str) -> bool {
     encoder.starts_with("sdk:")
@@ -31,6 +40,16 @@ pub fn sdk_incompatible(video: &Video, audio: &Audio, encoder: &str) -> bool {
 
 /// Validate the selected encoder and its input routes before reserving a recording.
 pub fn check_picture(request: &Request) -> Result<(), &'static str> {
+    if no_sound(&request.audio) {
+        if request.audio.codec == "wav" {
+            return Err(
+                "A WAV file holds only sound, and no sound is chosen. Choose a sound source or another format.",
+            );
+        }
+        if !has_picture(&request.layers, &request.target) {
+            return Err("There is nothing to record: no picture and no sound are chosen.");
+        }
+    }
     if sdk_incompatible(&request.video, &request.audio, &request.encoder)
         && has_picture(&request.layers, &request.target)
     {
@@ -50,7 +69,7 @@ pub fn check_picture(request: &Request) -> Result<(), &'static str> {
 /// FFmpeg writes one track (every routed source goes to it) and is not normalized, as in 0.3.x
 /// (README); refusing such a recording stopped settings that recorded before.
 pub fn ffmpeg_audio_note(request: &Request) -> Option<&'static str> {
-    if request.encoder != "ffmpeg" || request.audio.codec == "wav" {
+    if request.encoder != "ffmpeg" || request.audio.codec == "wav" || no_sound(&request.audio) {
         return None;
     }
     let audio = &request.audio;
@@ -442,6 +461,37 @@ mod tests {
         assert!(check_picture(&request).is_err());
         request.encoder = "ffmpeg".into();
         assert!(check_picture(&request).is_ok());
+    }
+
+    #[test]
+    fn no_sound_needs_a_picture_and_a_file_that_holds_one() {
+        let mut request = Request {
+            target: Target::Daw,
+            ..Request::default()
+        };
+        assert!(!no_sound(&request.audio));
+        request.audio.source = NO_SOUND.into();
+        for (encoder, container) in [("mf", "mp4"), ("ffmpeg", "mp4"), ("mf", "gif")] {
+            request.encoder = encoder.into();
+            request.video.container = container.into();
+            assert_eq!(check_picture(&request), Ok(()), "{encoder}, {container}");
+        }
+        request.audio.codec = "wav".into();
+        assert!(check_picture(&request).is_err());
+        request.audio.codec = "aac".into();
+        request.target = Target::None;
+        assert!(check_picture(&request).is_err());
+        request.layers = vec![Layer {
+            target: Target::Daw,
+            visible: false,
+            ..Default::default()
+        }];
+        assert!(check_picture(&request).is_err());
+        request.layers[0].visible = true;
+        assert!(check_picture(&request).is_ok());
+        request.encoder = "ffmpeg".into();
+        request.audio.tracks = 2;
+        assert_eq!(ffmpeg_audio_note(&request), None);
     }
 
     #[test]

@@ -10,6 +10,10 @@ pub fn channel() -> String {
     format!("engine{}", super::suffix())
 }
 
+/// What stands before the version in the Engine's file, as "1.1.3" and a NUL (since 1.1.3): for a
+/// program that chooses between Engines without starting them.
+pub const VERSION_MARK: &str = "wipper-engine-version:";
+
 /// Whether an Engine runs: it holds its named mutex ([`crate::engine_mutex_name`]).
 pub fn running() -> bool {
     holds(&crate::engine_mutex_name())
@@ -29,6 +33,39 @@ pub(crate) fn holds(name: &str) -> bool {
     // SAFETY: the handle just opened, used nowhere else.
     unsafe { CloseHandle(handle) };
     true
+}
+
+/// Whether process `pid` runs (when it cannot be told, it counts as running).
+#[cfg(windows)]
+pub fn process_alive(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, ERROR_INVALID_PARAMETER, GetLastError, STILL_ACTIVE,
+    };
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    // SAFETY: plain values; the handle is closed below.
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if process.is_null() {
+        // SAFETY: reads this thread's last error. An invalid parameter: no such process.
+        return unsafe { GetLastError() } != ERROR_INVALID_PARAMETER;
+    }
+    let mut code = 0u32;
+    // SAFETY: the handle just opened, used nowhere else; `code` lives through the call.
+    let known = unsafe {
+        let known = GetExitCodeProcess(process, &mut code);
+        CloseHandle(process);
+        known
+    };
+    known == 0 || code == STILL_ACTIVE as u32
+}
+
+/// Whether process `pid` runs, also as another user.
+#[cfg(unix)]
+pub fn process_alive(pid: u32) -> bool {
+    // SAFETY: signal 0 only checks.
+    let found = unsafe { libc::kill(pid as libc::pid_t, 0) } == 0;
+    found || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
 /// Unix: the Engine holds an exclusive `flock` on its lock file ([`crate::paths::lock`]).

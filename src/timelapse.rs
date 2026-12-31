@@ -212,6 +212,15 @@ impl Recorder {
         {
             return Err(invalid("a timelapse needs a picture: set a target"));
         }
+        if wipper_protocol::format::no_sound(&request.audio) {
+            if t.mode == Mode::Full {
+                return Err(invalid(
+                    "a full-length timelapse has sound: set a sound source, or record a fast one",
+                ));
+            }
+            // A fast one records no sound whatever its source, and every Engine knows this one.
+            request.audio.source = "plugin".into();
+        }
         link::joinable(&mut request.video, &mut request.audio);
         request.audio.mic = t.mode == Mode::Full && t.microphone;
         request.encoder = "mf".into();
@@ -785,6 +794,9 @@ mod tests {
         recorder.set_audio_source(AudioSource::System);
         let r = recorder.request_of(&full).unwrap();
         assert!(r.audio.mic && !r.timelapse.unwrap().fast());
+        recorder.set_audio_source(AudioSource::None);
+        assert_eq!(kind(&full), ErrorKind::InvalidArgument, "it has sound");
+        assert_eq!(recorder.request_of(&t).unwrap().audio.source, "plugin");
         for bad in [
             Timelapse {
                 id: String::new(),

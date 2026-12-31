@@ -25,7 +25,7 @@ SDK のソースコード (ヘッダーおよびサンプルを含む) はこの
    いずれか 1 か所でかまいません。次の文面をそのまま使用できます。
 
    ```text
-   この製品は Wipper SDK 1.1.2 を使用しています。
+   この製品は Wipper SDK 1.1.3 を使用しています。
    ```
 
    製品に含めず、Engine や zip をそのまま渡すだけの場合は、明記する必要はありません。
@@ -70,7 +70,7 @@ They do not cover the SDK's source code (with its header and examples), which is
    file. You may copy this line:
 
    ```text
-   This product uses Wipper SDK 1.1.2.
+   This product uses Wipper SDK 1.1.3.
    ```
 
    Passing the Engine or the zip on as it is, without a product, needs no such statement.

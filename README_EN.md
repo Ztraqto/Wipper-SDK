@@ -8,7 +8,7 @@ and timelapses of the work in it. There is a Rust API (the crate `wipper-sdk`) a
 
 | | |
 | --- | --- |
-| Version | 1.1.2, with the Engine 1.1.2 |
+| Version | 1.1.3, with the Engine 1.1.3 |
 | Windows | 10 / 11, x64: `wipper_sdk.dll`, `wipper_sdk.dll.lib`, `wipper-engine.exe` |
 | macOS | 13 or newer, Apple silicon and Intel: `libwipper_sdk.dylib`, `wipper-engine` |
 | Licence | The source code: MIT ([LICENSE](LICENSE)). The built files in `lib`: the [terms of use](TERMS.md#terms-of-use-of-the-wipper-sdk), free to redistribute |
@@ -28,7 +28,7 @@ the SDK uses no network.
 
 | Part | C functions |
 | --- | --- |
-| Record the program (its window, a monitor, a region; its sound or the computer's) | `wipper_recorder_*`, `wipper_audio_sender_*` |
+| Record the program (its window, a monitor, a region; its sound, the computer's or none) | `wipper_recorder_*`, `wipper_audio_sender_*` |
 | A timelapse of the work in the program, over many sessions | `wipper_recorder_start_timelapse`, `..._stop_timelapse`, `..._timelapse_status` |
 | All timelapses: list, check, export as one video | `wipper_timelapses`, `wipper_timelapse_check`, `wipper_timelapse_export`, `wipper_export_*` |
 | Receive Wipper's sound (from a Wipper plugin, or another program that records with the SDK) | `wipper_instances`, `wipper_receiver_*` |
@@ -58,7 +58,7 @@ My App\                          My App.app/Contents/
 page.
 
 ```text
-This product uses Wipper SDK 1.1.2.
+This product uses Wipper SDK 1.1.3.
 ```
 
 - The Engine is looked for beside the SDK's library, then beside the program. In a macOS bundle it may be in `MacOS`,
@@ -67,9 +67,8 @@ This product uses Wipper SDK 1.1.2.
   program's when they are the same version, or when the installed one needs a Visual C++ runtime that the computer lacks.
   One recording Engine runs at a time, for all programs and Wipper together (the timelapses' Engine is a process of its
   own, also one). One that already runs is used, whatever its version.
-- **Windows**: both files have the C runtime built in and need no Visual C++ redistributable. The Engine is built for the
-  SDK from the source of Wipper 1.1.2, with the runtime included, so its SHA-256 differs from that of the Engine in Wipper
-  1.1.2's installer. The N editions of Windows need the Media Feature Pack.
+- **Windows**: both files have the C runtime built in and need no Visual C++ redistributable. The Engine is built from
+  the source of Wipper 1.1.3, with the runtime included. The N editions of Windows need the Media Feature Pack.
 - **Windows**: neither file is signed. You may sign them with your program.
 - **macOS**: sign the Engine and the SDK's library with your program's Developer ID (with the hardened runtime), then
   sign and notarize the whole program. The Engine has to be executable (`chmod +x`).
@@ -115,9 +114,15 @@ wipper_recorder_free(recorder);
 - Start, stop, pause and resume are asynchronous: ask `wipper_recorder_status` for what came of them. One operation at
   a time per recorder, and one recording at a time on the computer.
 - What `WipperQuality` and the output folder leave at 0 or NULL is as the user set it in Wipper. The SDK does not
-  change the user's settings.
+  change the user's settings. Only the mouse pointer (`cursor`) is off at 0: give -1 to keep the user's setting.
+- `keyframe_seconds` of `WipperQuality` is the longest from one key frame to the next, in seconds, and `constant_rate`
+  (`WIPPER_CONSTANT_RATE_ON` / `WIPPER_CONSTANT_RATE_OFF`) sets a constant frame rate (since SDK 1.1.3). A program built
+  with an earlier header works with the new library without being built again.
 - To record the program's own sound, make a `wipper_audio_sender_new` and call `wipper_audio_sender_write` from the
   audio thread: it neither blocks nor allocates. No other call is for the audio thread.
+- To record the picture alone, set the audio source to `WIPPER_AUDIO_NONE` (since SDK 1.1.3). The video has no sound
+  track, the user's microphone is not recorded either, and no silence has to be sent. It needs an Engine of 1.1.3 or
+  newer: when an older one is already running, the recording does not start and `status.error` says why.
 - On macOS the system asks the user to allow screen recording for your program.
 
 [examples/record.c](examples/record.c) is a whole program.
@@ -149,7 +154,7 @@ wipper_export_status(video, &made); /* every second or so: made.state, made.prog
 
 ```toml
 [dependencies]
-wipper-sdk = { git = "https://github.com/Ztraqto/Wipper-SDK", tag = "v1.1.2" }
+wipper-sdk = { git = "https://github.com/Ztraqto/Wipper-SDK", tag = "v1.1.3" }
 ```
 
 ```rust

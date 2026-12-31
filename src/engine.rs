@@ -22,16 +22,20 @@ pub fn running() -> bool {
     wipper_protocol::engine::running()
 }
 
-/// Every Engine since Wipper 1.0.0 has its version right after one of these texts, by the order in
-/// which the compiler laid them out; nothing else in the file tells it. An Engine is packed into the
-/// SDK's release only when it can be read here (`the_packed_engine_tells_its_version`).
-const VERSION_FOLLOWS: [&[u8]; 2] = [b"transportpreview", b"Engine "];
+/// What an Engine's version stands right after: the mark since 1.1.3; from 1.0.0 to 1.1.2 one of the
+/// other two, by the order in which the compiler laid them out. An Engine is packed into the SDK's
+/// release only when it can be read here (`the_packed_engine_tells_its_version`).
+const VERSION_FOLLOWS: [&[u8]; 3] = [
+    wipper_protocol::engine::VERSION_MARK.as_bytes(),
+    b"transportpreview",
+    b"Engine ",
+];
 
 /// What the Engines of Wipper's installer need up to 1.1.2 (the SDK's has it built in): a part of
 /// Microsoft's Visual C++ Redistributable, not of Windows.
 const RUNTIME: &str = "VCRUNTIME140.dll";
 
-type Version = [u32; 3];
+pub(crate) type Version = [u32; 3];
 
 /// The Engine that [`start`] starts: `WIPPER_ENGINE` when it is set (development), else the newest
 /// of the program's own and the installed Wipper's that can start here; the program's own when they
@@ -104,7 +108,7 @@ fn places<'a>(bytes: &'a [u8], text: &'a [u8]) -> impl Iterator<Item = usize> + 
 }
 
 /// "1.1.2" at the start of `bytes`; other text may follow at once.
-fn leading_version(bytes: &[u8]) -> Option<Version> {
+pub(crate) fn leading_version(bytes: &[u8]) -> Option<Version> {
     let mut rest = bytes;
     let mut version = [0; 3];
     for (i, number) in version.iter_mut().enumerate() {
@@ -314,6 +318,12 @@ mod tests {
         assert_eq!(of("?", "1.1.2"), "installed");
         assert_eq!(of("1.1.0", "?"), "installed");
         assert_eq!(of("?", "?"), "installed");
+    }
+
+    #[test]
+    fn the_mark_tells_the_version_whatever_else_stands_in_the_file() {
+        let engine = b"Engine 9.9.9 transportpreview8.8.8 wipper-engine-version:1.1.3\0";
+        assert_eq!(version(engine), Some([1, 1, 3]));
     }
 
     #[test]

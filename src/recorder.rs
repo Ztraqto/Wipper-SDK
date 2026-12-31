@@ -56,7 +56,14 @@ pub enum AudioSource {
     Program,
     /// What the PC plays (the default playback device).
     System,
+    /// No sound: the file has the picture alone, without a sound track and without the user's
+    /// microphone. It needs a [`Target`] and an Engine of 1.1.3 or newer: when an older one runs,
+    /// the recording does not start and [`Recorder::status`] says why.
+    None,
 }
+
+/// The first Engine that records without sound; one before it would wait for the program's.
+const NO_SOUND_SINCE: engine::Version = [1, 1, 3];
 
 /// The quality of the recordings. `None` keeps the user's Wipper setting.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -78,6 +85,12 @@ pub struct Quality {
     pub audio_sample_rate: Option<u32>,
     /// The mouse pointer over the picture.
     pub cursor: Option<bool>,
+    /// The seconds from one key frame to the next, at most (1 or more): a player goes to a place
+    /// in the video from the key frame before it.
+    pub keyframe_seconds: Option<u32>,
+    /// The same number of frames every second, also while nothing changes (`true`), or frames only
+    /// when the picture changes (`false`).
+    pub constant_rate: Option<bool>,
 }
 
 impl Quality {
@@ -88,6 +101,7 @@ impl Quality {
         set(&mut video.fps, self.fps);
         set(&mut video.quality, self.quality);
         set(&mut video.max_kbps, self.max_kbps);
+        set(&mut video.keyframe_seconds, self.keyframe_seconds);
         set(&mut audio.kbps, self.audio_kbps);
         set(&mut audio.sample_rate, self.audio_sample_rate);
         let text = |to: &mut String, from: &Option<String>| {
@@ -99,6 +113,7 @@ impl Quality {
         text(&mut video.container, &self.container);
         text(&mut audio.codec, &self.audio_codec);
         video.cursor = self.cursor.unwrap_or(video.cursor);
+        video.constant_rate = self.constant_rate.unwrap_or(video.constant_rate);
     }
 }
 
@@ -150,6 +165,8 @@ struct Pending {
     command: Operation,
     since: Instant,
     sent: Option<Instant>,
+    /// The oldest Engine it may be sent to, when an earlier one would take it for something else.
+    engine_since: Option<engine::Version>,
 }
 
 #[derive(Default)]
@@ -351,6 +368,7 @@ impl Recorder {
                 "a recording is already running",
             ));
         }
+        let no_sound = wipper_protocol::format::no_sound(&request.audio);
         let command = Operation::new(self.shared.key, Op::Start, 0);
         // The Engine starts from the immutable snapshot; the shared file serves its preview.
         request::write(&request)
@@ -366,6 +384,7 @@ impl Recorder {
             command,
             since: Instant::now(),
             sent: None,
+            engine_since: no_sound.then_some(NO_SOUND_SINCE),
         });
         Ok(command.take)
     }
@@ -404,6 +423,7 @@ impl Recorder {
             command,
             since: Instant::now(),
             sent: None,
+            engine_since: None,
         });
         Ok(())
     }
@@ -460,7 +480,8 @@ impl Recorder {
         {
             return Err(Error::new(
                 ErrorKind::InvalidArgument,
-                "the program sends no sound: create an audio sender or record the system's sound",
+                "the program sends no sound: create an audio sender, or record the system's sound \
+                 or none",
             ));
         }
         let settings = wipper_protocol::defaults::load().map_err(|e| {
@@ -475,8 +496,10 @@ impl Recorder {
         audio.source = match config.audio {
             AudioSource::Program => "plugin",
             AudioSource::System => "loopback",
+            AudioSource::None => wipper_protocol::format::NO_SOUND,
         }
         .into();
+        audio.mic &= config.audio != AudioSource::None;
         let target = match config.target {
             Target::OwnWindow => request::Target::Daw,
             Target::Window(hwnd) => request::Target::Window { hwnd },
@@ -724,6 +747,17 @@ fn tick(control: &mut Control) -> bool {
         return false;
     };
     let command = pending.command;
+    match engine_fits(control, pending) {
+        Ok(true) => {}
+        // It tells its version within a moment of its start.
+        Ok(false) => return wants_engine(control),
+        Err(why) => {
+            control.failure = why;
+            control.pending = None;
+            cancel(command);
+            return false;
+        }
+    }
     let verdict = pending.sent.and_then(|_| fresh(control)?.verdict(command));
     match verdict {
         Some(Verdict::Applied) => {
@@ -752,6 +786,31 @@ fn tick(control: &mut Control) -> bool {
         }
     }
     false
+}
+
+/// Whether `pending` can be sent to the Engine: not while its version is needed and not known. An
+/// Engine that is too old for it is the error.
+fn engine_fits(control: &Control, pending: &Pending) -> std::result::Result<bool, String> {
+    let Some(oldest) = pending.engine_since.filter(|_| pending.sent.is_none()) else {
+        return Ok(true);
+    };
+    let running = control
+        .info
+        .as_ref()
+        .filter(|(_, at)| fresh(control).is_some() && at.elapsed() < INFO_FRESH)
+        .and_then(|(info, _)| engine::leading_version(info.version.as_bytes()));
+    match running {
+        Some(running) if running < oldest => {
+            let text = |[a, b, c]: engine::Version| format!("{a}.{b}.{c}");
+            Err(format!(
+                "a Wipper Engine of version {} runs, and recording without sound needs {} or \
+                 newer: update Wipper, or close the program that started it",
+                text(running),
+                text(oldest)
+            ))
+        }
+        running => Ok(running.is_some()),
+    }
 }
 
 fn before_now(age: Duration) -> Instant {
@@ -867,9 +926,49 @@ mod tests {
                 command: Operation::new(1, Op::Stop, 1),
                 since,
                 sent: None,
+                engine_since: None,
             }),
             ..Control::default()
         }
+    }
+
+    /// An earlier Engine would take a recording without sound for one with the program's sound.
+    #[test]
+    fn a_start_without_sound_goes_only_to_an_engine_that_knows_it() {
+        let now = Instant::now();
+        let mut pending = Pending {
+            command: Operation::new(1, Op::Start, 0),
+            since: now,
+            sent: None,
+            engine_since: Some(NO_SOUND_SINCE),
+        };
+        let with = |version: &str| Control {
+            status: Some((wipper_protocol::Status::default(), Instant::now())),
+            info: Some((
+                EngineInfo {
+                    version: version.into(),
+                    ..EngineInfo::default()
+                },
+                Instant::now(),
+            )),
+            ..Control::default()
+        };
+        for version in ["1.1.3", "1.2.0", "2.0.0"] {
+            assert_eq!(engine_fits(&with(version), &pending), Ok(true), "{version}");
+        }
+        let why = engine_fits(&with("1.1.2"), &pending).unwrap_err();
+        assert!(why.contains("1.1.2") && why.contains("1.1.3"), "{why}");
+        // Not known yet: no Engine, or one that did not tell.
+        assert_eq!(engine_fits(&Control::default(), &pending), Ok(false));
+        assert_eq!(engine_fits(&with(""), &pending), Ok(false));
+        let mut gone = with("1.1.3");
+        gone.status = None;
+        assert_eq!(engine_fits(&gone, &pending), Ok(false));
+        // It is sent again to the Engine that has it, and what every Engine knows to any.
+        pending.sent = Some(now);
+        assert_eq!(engine_fits(&gone, &pending), Ok(true));
+        (pending.sent, pending.engine_since) = (None, None);
+        assert_eq!(engine_fits(&with("1.1.2"), &pending), Ok(true));
     }
 
     /// The Engine tells that a recording ended before it tells what became of the file.

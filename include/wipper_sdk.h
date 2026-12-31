@@ -6,7 +6,7 @@
  *
  * - Record: a WipperRecorder makes the program a Wipper source. It records the program's own
  *   window by default, sends the program's sound with a WipperAudioSender (or records what the
- *   PC plays), and sets the quality and the folder. The Engine starts as a background child
+ *   PC plays, or no sound), and sets the quality and the folder. The Engine starts as a background child
  *   process when needed and quits by itself a few seconds after the last recorder is freed.
  * - Timelapse: a recorder also records a timelapse of the work in the program over many sessions
  *   (wipper_recorder_start_timelapse); all timelapses can be listed, checked and exported.
@@ -33,7 +33,7 @@ extern "C" {
 
 /* The version of this header. Check wipper_sdk_version() >= the version that added a function
    before calling it. */
-#define WIPPER_SDK_VERSION 2
+#define WIPPER_SDK_VERSION 3
 
 #define WIPPER_OK 0
 #define WIPPER_ERROR_INVALID_ARGUMENT (-1)
@@ -82,9 +82,17 @@ int32_t wipper_recorder_set_target(WipperRecorder* recorder, int32_t kind, int64
 
 #define WIPPER_AUDIO_PROGRAM 0 /* the program sends it (a WipperAudioSender; the default) */
 #define WIPPER_AUDIO_SYSTEM 1  /* what the PC plays */
+/* No sound (SDK version 3): the file has the picture alone, without a sound track. Not with
+   WIPPER_TARGET_NONE or "wav". It needs an Engine of 1.1.3 or newer: when an older one runs, the
+   recording does not start and the status says why. */
+#define WIPPER_AUDIO_NONE 2
 int32_t wipper_recorder_set_audio_source(WipperRecorder* recorder, int32_t source);
 
-/* 0, NULL and -1 (cursor) keep the user's Wipper setting. */
+#define WIPPER_CONSTANT_RATE_ON 1  /* the same number of frames every second */
+#define WIPPER_CONSTANT_RATE_OFF 2 /* frames only when the picture changes */
+
+/* 0, NULL and -1 (cursor, whose 0 is off) keep the user's Wipper setting. A program compiled with
+   an earlier header, where the structure is smaller, goes on working. */
 typedef struct WipperQuality {
     uint32_t struct_size; /* sizeof(WipperQuality) */
     uint32_t max_width;
@@ -97,7 +105,10 @@ typedef struct WipperQuality {
     const char* audio_codec; /* "aac", "opus", "flac", "pcm", "pcm_f32", "wav" */
     uint32_t audio_kbps;
     uint32_t audio_sample_rate; /* 44100 or 48000 */
-    int32_t cursor;             /* the mouse pointer: 1 on, 0 off */
+    int32_t cursor;             /* the mouse pointer: 1 on, 0 off, -1 the user's setting */
+    /* SDK version 3: */
+    uint32_t keyframe_seconds; /* from one key frame to the next, at most */
+    int32_t constant_rate;     /* WIPPER_CONSTANT_RATE_* */
 } WipperQuality;
 int32_t wipper_recorder_set_quality(WipperRecorder* recorder, const WipperQuality* quality);
 

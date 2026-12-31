@@ -38,7 +38,7 @@ pub use recorder::{
 
 /// The SDK's version, also of its C ABI: a program checks it before relying on a function added
 /// later (`wipper_sdk_version`).
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// Why a call failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

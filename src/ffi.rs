@@ -138,6 +138,21 @@ unsafe fn free<T>(handle: *mut T) {
 }
 
 /// Copies `from` into `to` as a NUL-terminated string, cut at a character boundary.
+/// Refuses a structure that is null or smaller than this version's, before there is a reference to
+/// all of it.
+/// # Safety
+/// `p` is null or points to a structure that begins with its size in bytes.
+unsafe fn sized<T>(p: *const T, null: &str, small: &str) -> crate::Result<()> {
+    if p.is_null() {
+        return Err(invalid(null));
+    }
+    // SAFETY: the caller's contract.
+    if (unsafe { p.cast::<u32>().read() } as usize) < size_of::<T>() {
+        return Err(invalid(small));
+    }
+    Ok(())
+}
+
 pub(crate) fn copy_text(to: &mut [c_char], from: &str) {
     let Some(room) = to.len().checked_sub(1) else {
         return;
@@ -194,10 +209,14 @@ pub const WIPPER_TARGET_MONITOR: i32 = 2;
 pub const WIPPER_TARGET_REGION: i32 = 3;
 pub const WIPPER_TARGET_NONE: i32 = 4;
 
-/// `WipperQuality`: 0, a null string and -1 (`cursor`) keep the user's Wipper setting.
+pub const WIPPER_CONSTANT_RATE_ON: i32 = 1;
+pub const WIPPER_CONSTANT_RATE_OFF: i32 = 2;
+
+/// `WipperQuality`: 0, a null string and -1 (`cursor`, whose 0 is off) keep the user's Wipper
+/// setting.
 #[repr(C)]
 pub struct WipperQuality {
-    /// `sizeof(WipperQuality)`, so that later versions can add fields.
+    /// `sizeof(WipperQuality)`, which tells the fields the caller knows (`read_quality`).
     pub struct_size: u32,
     pub max_width: u32,
     pub max_height: u32,
@@ -210,6 +229,42 @@ pub struct WipperQuality {
     pub audio_kbps: u32,
     pub audio_sample_rate: u32,
     pub cursor: i32,
+    /// Since SDK version 3, as what follows.
+    pub keyframe_seconds: u32,
+    /// 0 or `WIPPER_CONSTANT_RATE_*`.
+    pub constant_rate: i32,
+}
+
+/// Where the fields of a `WipperQuality` up to SDK version 2 end, and its size: with the padding
+/// after them, in which a new field is now.
+const QUALITY_2_FIELDS: usize = std::mem::offset_of!(WipperQuality, keyframe_seconds);
+pub(crate) const QUALITY_2_SIZE: usize =
+    QUALITY_2_FIELDS.next_multiple_of(std::mem::align_of::<WipperQuality>());
+
+/// The caller's `WipperQuality`, whose `struct_size` tells the version of its header: a field that
+/// one does not have is 0. Nothing after `struct_size` bytes is read, nor an earlier one's padding.
+/// # Safety
+/// `quality` is null or points to `struct_size` readable bytes, that number first.
+pub(crate) unsafe fn read_quality(quality: *const WipperQuality) -> crate::Result<WipperQuality> {
+    if quality.is_null() {
+        return Err(invalid("the quality is null"));
+    }
+    // SAFETY: the caller's contract; `struct_size` is the first field.
+    let size = unsafe { quality.cast::<u32>().read() } as usize;
+    let known = if size >= size_of::<WipperQuality>() {
+        size_of::<WipperQuality>()
+    } else if size >= QUALITY_2_SIZE {
+        QUALITY_2_FIELDS
+    } else {
+        return Err(invalid("WipperQuality.struct_size is too small"));
+    };
+    let mut read = std::mem::MaybeUninit::<WipperQuality>::zeroed();
+    // SAFETY: `known` bytes are in the caller's structure and in this one, and every field of a
+    // `WipperQuality` may be 0.
+    unsafe {
+        std::ptr::copy_nonoverlapping(quality.cast::<u8>(), read.as_mut_ptr().cast::<u8>(), known);
+        Ok(read.assume_init())
+    }
 }
 
 #[repr(C)]
@@ -292,6 +347,7 @@ pub unsafe extern "C" fn wipper_recorder_set_target(
 
 pub const WIPPER_AUDIO_PROGRAM: i32 = 0;
 pub const WIPPER_AUDIO_SYSTEM: i32 = 1;
+pub const WIPPER_AUDIO_NONE: i32 = 2;
 
 /// # Safety
 /// `recorder` is a live recorder.
@@ -306,6 +362,7 @@ pub unsafe extern "C" fn wipper_recorder_set_audio_source(
         recorder.set_audio_source(match source {
             WIPPER_AUDIO_PROGRAM => AudioSource::Program,
             WIPPER_AUDIO_SYSTEM => AudioSource::System,
+            WIPPER_AUDIO_NONE => AudioSource::None,
             _ => return Err(invalid("unknown audio source")),
         });
         Ok(())
@@ -313,8 +370,8 @@ pub unsafe extern "C" fn wipper_recorder_set_audio_source(
 }
 
 /// # Safety
-/// `recorder` is a live recorder; `quality` points to a `WipperQuality` whose strings live for
-/// the call.
+/// `recorder` is a live recorder; `quality` points to a `WipperQuality` of this or an earlier SDK
+/// version, as its `struct_size` says, whose strings live for the call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wipper_recorder_set_quality(
     recorder: *mut Recorder,
@@ -324,10 +381,7 @@ pub unsafe extern "C" fn wipper_recorder_set_quality(
         // SAFETY: the caller's contract.
         let recorder = unsafe { shared(recorder) }?;
         // SAFETY: the caller's contract.
-        let q = unsafe { quality.as_ref() }.ok_or_else(|| invalid("the quality is null"))?;
-        if (q.struct_size as usize) < size_of::<WipperQuality>() {
-            return Err(invalid("WipperQuality.struct_size is too small"));
-        }
+        let q = unsafe { read_quality(quality) }?;
         let set = |v: u32| (v != 0).then_some(v);
         // SAFETY: the caller's contract.
         let string = |s: *const c_char| unsafe { text(s) }.map(|s| s.map(str::to_string));
@@ -343,6 +397,13 @@ pub unsafe extern "C" fn wipper_recorder_set_quality(
             audio_kbps: set(q.audio_kbps),
             audio_sample_rate: set(q.audio_sample_rate),
             cursor: (q.cursor >= 0).then_some(q.cursor != 0),
+            keyframe_seconds: set(q.keyframe_seconds),
+            constant_rate: match q.constant_rate {
+                0 => None,
+                WIPPER_CONSTANT_RATE_ON => Some(true),
+                WIPPER_CONSTANT_RATE_OFF => Some(false),
+                _ => return Err(invalid("unknown WipperQuality.constant_rate")),
+            },
         });
         Ok(())
     })
@@ -442,10 +503,14 @@ pub unsafe extern "C" fn wipper_recorder_status(
         // SAFETY: the caller's contract.
         let recorder = unsafe { shared(recorder) }?;
         // SAFETY: the caller's contract.
-        let out = unsafe { out.as_mut() }.ok_or_else(|| invalid("the status is null"))?;
-        if (out.struct_size as usize) < size_of::<WipperStatus>() {
-            return Err(invalid("WipperStatus.struct_size is too small"));
-        }
+        let out = unsafe {
+            sized(
+                out,
+                "the status is null",
+                "WipperStatus.struct_size is too small",
+            )?;
+            &mut *out
+        };
         let status = recorder.status();
         out.state = match status.state {
             RecorderState::Idle => WIPPER_STATE_IDLE,
@@ -770,10 +835,14 @@ pub unsafe extern "C" fn wipper_recorder_start_timelapse(
         // SAFETY: the caller's contract.
         let recorder = unsafe { shared(recorder) }?;
         // SAFETY: the caller's contract.
-        let t = unsafe { timelapse.as_ref() }.ok_or_else(|| invalid("the timelapse is null"))?;
-        if (t.struct_size as usize) < size_of::<WipperTimelapse>() {
-            return Err(invalid("WipperTimelapse.struct_size is too small"));
-        }
+        let t = unsafe {
+            sized(
+                timelapse,
+                "the timelapse is null",
+                "WipperTimelapse.struct_size is too small",
+            )?;
+            &*timelapse
+        };
         // SAFETY: the caller's contract.
         let (id, name) = unsafe { (text(t.id)?, text(t.name)?) };
         recorder.start_timelapse(&Timelapse {
@@ -807,10 +876,14 @@ unsafe fn tell_timelapse(
     status: impl FnOnce() -> TimelapseStatus,
 ) -> crate::Result<()> {
     // SAFETY: the caller's contract.
-    let out = unsafe { out.as_mut() }.ok_or_else(|| invalid("the status is null"))?;
-    if (out.struct_size as usize) < size_of::<WipperTimelapseStatus>() {
-        return Err(invalid("WipperTimelapseStatus.struct_size is too small"));
-    }
+    let out = unsafe {
+        sized(
+            out,
+            "the status is null",
+            "WipperTimelapseStatus.struct_size is too small",
+        )?;
+        &mut *out
+    };
     let status = status();
     out.state = match status.state {
         TimelapseState::Off => WIPPER_TIMELAPSE_OFF,
@@ -1014,10 +1087,14 @@ pub unsafe extern "C" fn wipper_timelapse_export(
 ) -> *mut Export {
     make(|| {
         // SAFETY: the caller's contract.
-        let o = unsafe { options.as_ref() }.ok_or_else(|| invalid("the options are null"))?;
-        if (o.struct_size as usize) < size_of::<WipperExportOptions>() {
-            return Err(invalid("WipperExportOptions.struct_size is too small"));
-        }
+        let o = unsafe {
+            sized(
+                options,
+                "the options are null",
+                "WipperExportOptions.struct_size is too small",
+            )?;
+            &*options
+        };
         let words = |s: *const c_char, default: &str| {
             // SAFETY: the caller's contract.
             unsafe { text(s) }.map(|s| s.unwrap_or(default).to_string())
@@ -1066,10 +1143,14 @@ pub unsafe extern "C" fn wipper_export_status(
         // SAFETY: the caller's contract.
         let export = unsafe { shared(export) }?;
         // SAFETY: the caller's contract.
-        let out = unsafe { out.as_mut() }.ok_or_else(|| invalid("the status is null"))?;
-        if (out.struct_size as usize) < size_of::<WipperExportStatus>() {
-            return Err(invalid("WipperExportStatus.struct_size is too small"));
-        }
+        let out = unsafe {
+            sized(
+                out,
+                "the status is null",
+                "WipperExportStatus.struct_size is too small",
+            )?;
+            &mut *out
+        };
         let status = export.status();
         out.state = match status.state {
             ExportState::Running => WIPPER_EXPORT_RUNNING,

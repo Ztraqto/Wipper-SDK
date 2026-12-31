@@ -8,7 +8,7 @@ C API (`include/wipper_sdk.h`) を提供しています。
 
 | | |
 | --- | --- |
-| バージョン | 1.1.2 (Engine 1.1.2 同梱) |
+| バージョン | 1.1.3 (Engine 1.1.3 同梱) |
 | Windows | 10 / 11、x64: `wipper_sdk.dll`、`wipper_sdk.dll.lib`、`wipper-engine.exe` |
 | macOS | 13 以降、Apple シリコン / Intel: `libwipper_sdk.dylib`、`wipper-engine` |
 | ライセンス | ソースコードは MIT ([LICENSE](LICENSE))。`lib` 内のビルド済みファイルは[利用規約](TERMS.md) (無料で再配布できます) |
@@ -28,7 +28,7 @@ Engine の実行ファイルや、Wipper 本体および Engine のソースコ�
 
 | 機能 | C 関数 |
 | --- | --- |
-| アプリの録画 (ウィンドウ・モニター・指定範囲、アプリ音声またはシステム音声) | `wipper_recorder_*`、`wipper_audio_sender_*` |
+| アプリの録画 (ウィンドウ・モニター・指定範囲。音声はアプリ音声・システム音声・なしから選択) | `wipper_recorder_*`、`wipper_audio_sender_*` |
 | アプリ上の作業のタイムラプス記録 (複数セッションにまたがる作業も 1 本に記録) | `wipper_recorder_start_timelapse`、`..._stop_timelapse`、`..._timelapse_status` |
 | タイムラプスの一覧取得・照合・1 本の動画への書き出し | `wipper_timelapses`、`wipper_timelapse_check`、`wipper_timelapse_export`、`wipper_export_*` |
 | Wipper 音声の受信 (Wipper プラグイン、または SDK で録画中の他アプリから) | `wipper_instances`、`wipper_receiver_*` |
@@ -57,7 +57,7 @@ My App\                          My App.app/Contents/
 バージョン情報画面、マニュアル、製品ページなど、いずれか 1 か所でかまいません。
 
 ```text
-この製品は Wipper SDK 1.1.2 を使用しています。
+この製品は Wipper SDK 1.1.3 を使用しています。
 ```
 
 - Engine は、SDK ライブラリと同じフォルダー、実行ファイルと同じフォルダーの順に検索します。macOS のアプリバンドル内では、
@@ -66,8 +66,8 @@ My App\                          My App.app/Contents/
   起動します。両者が同じバージョンの場合や、インストール済みの Engine に必要な Visual C++ ランタイムが PC にない場合は、
   アプリ同梱の Engine が使われます。録画用 Engine は同時に 1 つだけ起動し、すべてのアプリと Wipper で共有されます
   (タイムラプス用 Engine は別プロセスで、こちらも同時に 1 つだけです)。すでに起動している場合は、バージョンが異なっていてもそのプロセスを使用します。
-- **Windows**: どちらのファイルにも C ランタイムが組み込まれているため、Visual C++ 再頒布可能パッケージは不要です。Engine は Wipper 1.1.2 の
-  ソースコードから、ランタイムを含めて SDK 用にビルドしたものです。Wipper 1.1.2 のインストーラーに含まれる Engine とは SHA-256 が異なります。
+- **Windows**: どちらのファイルにも C ランタイムが組み込まれているため、Visual C++ 再頒布可能パッケージは不要です。Engine は Wipper 1.1.3 の
+  ソースコードから、ランタイムを含めてビルドしたものです。
   Windows の N エディションでは、Media Feature Pack が必要です。
 - **Windows**: どちらのファイルも未署名です。アプリと一緒に署名できます。
 - **macOS**: Engine と SDK ライブラリにアプリと同じ Developer ID で署名したうえで (Hardened Runtime を有効にしてください)、
@@ -113,8 +113,15 @@ wipper_recorder_free(recorder);
 - 開始・停止・一時停止・再開は非同期で実行されます。結果は `wipper_recorder_status` で確認してください。同時に実行できる操作は
   レコーダーごとに 1 つまで、録画は PC 全体で同時に 1 本までです。
 - `WipperQuality` や出力先フォルダーで 0 または NULL を指定した項目には、ユーザーの Wipper 設定が使われます。SDK がユーザーの設定を変更することはありません。
+  マウスポインター (`cursor`) だけは 0 が「非表示」なので、ユーザーの設定を使う場合は -1 を指定してください。
+- `WipperQuality` の `keyframe_seconds` でキーフレームの最大間隔 (秒) を、`constant_rate` で固定フレームレート
+  (`WIPPER_CONSTANT_RATE_ON` / `WIPPER_CONSTANT_RATE_OFF`) を指定できます (SDK 1.1.3 以降)。以前のヘッダーでビルドしたアプリも、
+  再ビルドせずに新しいライブラリで動作します。
 - アプリ自身の音声を録音するには、`wipper_audio_sender_new` で送信側を作成し、オーディオスレッドから `wipper_audio_sender_write` を
   呼び出します。この関数はブロックせず、メモリ確保も行いません。これ以外の関数はオーディオスレッドから呼び出さないでください。
+- 映像だけを録画するには、音声ソースに `WIPPER_AUDIO_NONE` を指定します (SDK 1.1.3 以降)。音声トラックのない動画になり、ユーザーのマイクも
+  録音されません。無音のデータを送る必要はありません。Engine 1.1.3 以降が必要です。古い Engine がすでに起動している場合は録画を開始せず、
+  理由が `status.error` に入ります。
 - macOS では、システムがユーザーにアプリへの画面収録の許可を求めます。
 
 全体のサンプルは [examples/record.c](examples/record.c) にあります。
@@ -146,7 +153,7 @@ wipper_export_status(video, &made); /* 1 秒ごとを目安に確認: made.state
 
 ```toml
 [dependencies]
-wipper-sdk = { git = "https://github.com/Ztraqto/Wipper-SDK", tag = "v1.1.2" }
+wipper-sdk = { git = "https://github.com/Ztraqto/Wipper-SDK", tag = "v1.1.3" }
 ```
 
 ```rust

@@ -13,9 +13,12 @@ fn quality_changes_only_what_it_sets() {
         container: Some("mkv".into()),
         audio_kbps: Some(320),
         cursor: Some(false),
+        keyframe_seconds: Some(2),
+        constant_rate: Some(true),
         ..Quality::default()
     }
     .apply(&mut video, &mut audio);
+    assert_eq!((video.keyframe_seconds, video.constant_rate), (2, true));
     assert_eq!(
         (
             video.fps,
@@ -33,6 +36,56 @@ fn quality_changes_only_what_it_sets() {
             keep_audio.codec.as_str()
         )
     );
+    Quality::default().apply(&mut video, &mut audio);
+    assert_eq!((video.keyframe_seconds, video.constant_rate), (2, true));
+}
+
+#[test]
+fn a_recorder_without_sound_needs_no_sender_but_a_picture() {
+    let recorder = Recorder::new("SDK test").unwrap();
+    recorder.set_audio_source(AudioSource::None);
+    let request = recorder.request(true).unwrap();
+    assert!(wipper_protocol::format::no_sound(&request.audio) && !request.audio.mic);
+    recorder.set_quality(Quality {
+        audio_codec: Some("wav".into()),
+        ..Quality::default()
+    });
+    assert_eq!(recorder.start().unwrap_err().kind, ErrorKind::Settings);
+    recorder.set_quality(Quality::default());
+    recorder.set_target(Target::None);
+    assert_eq!(recorder.start().unwrap_err().kind, ErrorKind::Settings);
+}
+
+#[test]
+fn a_quality_is_read_as_far_as_its_header_goes() {
+    let mut quality = ffi::WipperQuality {
+        struct_size: size_of::<ffi::WipperQuality>() as u32,
+        max_width: 640,
+        max_height: 0,
+        fps: 0,
+        quality: 0,
+        max_kbps: 0,
+        video_codec: std::ptr::null(),
+        container: std::ptr::null(),
+        audio_codec: std::ptr::null(),
+        audio_kbps: 0,
+        audio_sample_rate: 0,
+        cursor: -1,
+        keyframe_seconds: 7,
+        constant_rate: 9,
+    };
+    let read = |q: &ffi::WipperQuality| {
+        // SAFETY: a whole `WipperQuality`, however much of it its `struct_size` tells.
+        let q = unsafe { ffi::read_quality(q) };
+        q.map(|q| (q.max_width, q.cursor, q.keyframe_seconds, q.constant_rate))
+            .map_err(|e| e.kind)
+    };
+    assert_eq!(read(&quality), Ok((640, -1, 7, 9)));
+    // An earlier one's: what is after its fields is not it.
+    quality.struct_size = ffi::QUALITY_2_SIZE as u32;
+    assert_eq!(read(&quality), Ok((640, -1, 0, 0)));
+    quality.struct_size -= 1;
+    assert_eq!(read(&quality), Err(ErrorKind::InvalidArgument));
 }
 
 #[test]
